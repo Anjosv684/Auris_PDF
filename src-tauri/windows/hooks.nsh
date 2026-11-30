@@ -9,6 +9,10 @@
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisComprimir" "Icon" "$INSTDIR\AurisPDF.exe"
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisComprimir" "MultiSelectModel" "Player"
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisComprimir\command" "" '"$INSTDIR\AurisPDF.exe" --comprimir "%1"'
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisAssinar" "" "Assinar com Auris PDF"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisAssinar" "Icon" "$INSTDIR\AurisPDF.exe"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisAssinar" "MultiSelectModel" "Player"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisAssinar\command" "" '"$INSTDIR\AurisPDF.exe" --assinar "%1"'
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisJuntar" "" "Juntar com Auris PDF"
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisJuntar" "Icon" "$INSTDIR\AurisPDF.exe"
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisJuntar" "MultiSelectModel" "Player"
@@ -29,6 +33,7 @@
 !macro NSIS_HOOK_PREUNINSTALL
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisComprimir"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisJuntar"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisAssinar"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisAbrir"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\AurisImprimir"
   DeleteRegKey HKCU "Software\Classes\Applications\AurisPDF.exe\DefaultIcon"

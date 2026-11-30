@@ -94,7 +94,7 @@ export async function saveMany(files: { name: string; bytes: Uint8Array }[], zip
 }
 
 // ---------- integração com o Windows ----------
-export type Launch = { action: "abrir" | "comprimir" | "juntar" | "imprimir" | "imagens"; paths: string[] };
+export type Launch = { action: "abrir" | "comprimir" | "juntar" | "imprimir" | "imagens" | "assinar"; paths: string[] };
 
 export async function takeLaunch(): Promise<Launch[]> {
   if (!isApp) return [];
@@ -260,6 +260,11 @@ export async function engineWarmup() {
 export async function textLines(bytes: Uint8Array, page: number): Promise<TextLine[]> {
   const { invoke } = await tauri();
   return (await invoke<TextLine[] | null>("text_lines", bytes, { headers: { page: String(page) } })) ?? [];
+}
+/** Tira a criptografia de um PDF que abre sem senha (só restrições de permissão). */
+export async function decryptPdf(bytes: Uint8Array): Promise<Uint8Array> {
+  const { invoke } = await tauri();
+  return new Uint8Array(await invoke<ArrayBuffer>("decrypt_pdf", bytes));
 }
 export async function editTextNative(bytes: Uint8Array, edits: TextEdit[]): Promise<Uint8Array> {
   const { invoke } = await tauri();

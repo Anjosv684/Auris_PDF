@@ -1,6 +1,6 @@
 [package]
 name = "auris-pdf"
-version = "1.0.9"
+version = "1.0.10"
 description = "Auris PDF — leitor e editor de PDF"
 authors = ["Auris"]
 edition = "2021"

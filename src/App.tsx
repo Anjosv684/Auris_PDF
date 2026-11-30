@@ -58,10 +58,26 @@ export default function App() {
     let imgBuf: string[] = [];
     let imgTimer = 0;
     let compBuf: string[] = [];
+    let signBuf: string[] = [];
+    let signTimer = 0;
     let compTimer = 0;
     let printTimer = 0;
     const handle = async (l: Launch) => {
       if (l.action === "abrir") return openPaths(l.paths);
+      if (l.action === "assinar") {
+        // vários PDFs selecionados no Explorer chegam um a um: junta todos na tela de assinatura
+        signBuf.push(...l.paths);
+        clearTimeout(signTimer);
+        signTimer = window.setTimeout(async () => {
+          const paths = signBuf;
+          signBuf = [];
+          const files = await Promise.all(paths.map(readPath));
+          const cur = useStore.getState().dialog;
+          const prev = cur?.kind === "sign-batch" ? cur.files ?? [] : [];
+          useStore.getState().openDialog({ kind: "sign-batch", files: [...prev, ...files.filter((f) => !prev.some((p) => p.path && p.path === f.path))] });
+        }, 700);
+        return;
+      }
       if (l.action === "comprimir") {
         // vários arquivos selecionados no Explorer chegam um a um: junta todos numa lista só
         compBuf.push(...l.paths);

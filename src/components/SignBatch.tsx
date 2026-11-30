@@ -332,6 +332,13 @@ export function SignBatchDialog({ d }: { d: Extract<Dialog, { kind: "sign-batch"
   useEffect(() => { localStorage.setItem("auris.batch.mode", mode); }, [mode]);
   useEffect(() => { localStorage.setItem("auris.sig.doc", docMode); }, [docMode]);
   useEffect(() => { if (certMode && rule === "todas") setRule("ultima"); }, [mode]);
+  // PDFs que chegam pelo Explorer (botão direito) com a tela já aberta
+  const firstFiles = useRef(d.files);
+  useEffect(() => {
+    if (!d.files?.length || d.files === firstFiles.current) return;
+    setList((l) => [...l, ...d.files!.filter((f) => !l.some((x) => x.path && x.path === f.path)).map((f) => ({ ...f, id: uid() }))]);
+    setDone(null);
+  }, [d.files]);
   useEffect(() => { if (prevIdx >= list.length) setPrevIdx(Math.max(0, list.length - 1)); }, [list.length]);
   useEffect(() => {
     if (!image) { setImgAspect(undefined); return; }

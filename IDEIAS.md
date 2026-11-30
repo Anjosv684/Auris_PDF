@@ -3,7 +3,7 @@
 Lista de pedidos para juntar várias melhorias numa atualização só.
 Quando uma ideia entra numa versão publicada, ela passa para "Já lançado".
 
-## Para a próxima versão (1.0.10)
+## Para a próxima versão (1.0.11)
 
 _(nada ainda)_
 
@@ -12,6 +12,12 @@ _(nada ainda)_
 _(nada ainda)_
 
 ## Já lançado
+
+### 1.0.10
+Assinar pelo Explorer e certidões que davam "protegido por senha" (30/11/2026):
+- **"Assinar com Auris PDF" no botão direito do Explorer:** abre a tela de assinatura em lote com todos os PDFs selecionados (se a tela já estiver aberta, os novos entram na lista).
+- **PDFs com restrição de permissão** (certidões, antecedentes criminais, documentos de órgãos públicos): abrem sem senha mas são criptografados, e Juntar, Organizar, Assinar e Salvar diziam "Este PDF é protegido por senha". Agora o motor tira essa criptografia sozinho; o aviso de senha só aparece quando o PDF pede senha de verdade para abrir.
+- **Aviso de atualização com o que mudou:** o texto vem de `NOVIDADES.txt` (resumo curto para o usuário), no lugar de "Melhorias e correções.".
 
 ### 1.0.9
 Modelos de assinatura e compressão em lote pelo Explorer (28/11/2026):

@@ -374,7 +374,7 @@ button { cursor: pointer; }
 }
 .update-toast .ic { color: var(--blue-3); flex: none; margin-top: 2px; }
 .update-toast .txt { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.update-toast .notes { color: var(--text-2); font-size: 12px; line-height: 1.4; max-height: 72px; overflow: auto; white-space: pre-line; }
+.update-toast .notes { color: var(--text-2); font-size: 12px; line-height: 1.4; max-height: 140px; overflow: auto; white-space: pre-line; display: block; margin-top: 4px; }
 .update-screen { position: fixed; inset: 0; z-index: 300; background: rgba(2,14,30,.82); backdrop-filter: blur(6px); display: grid; place-items: center; animation: fade .2s ease; }
 .update-card { width: min(400px, calc(100vw - 32px)); padding: 28px 28px 24px; border-radius: 18px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px;
   background: var(--modal-bg); border: 1px solid var(--line-2); box-shadow: 0 24px 64px rgba(0,0,0,.55); animation: pop .18s ease; }

@@ -8,9 +8,17 @@ export async function loadForEdit(bytes: Uint8Array) {
   try {
     return await PDFDocument.load(bytes, { updateMetadata: false });
   } catch (e) {
-    if (/encrypt/i.test(String(e))) throw new Error("Este PDF é protegido por senha. Remova a proteção para poder editá-lo.");
-    throw e;
+    if (!/encrypt/i.test(String(e))) throw e;
   }
+  // Criptografado. Muitos PDFs (certidões, documentos de órgãos públicos) só têm restrição de
+  // permissão e abrem sem senha: o motor tira a criptografia e seguimos normalmente.
+  const { isApp, decryptPdf } = await import("./platform");
+  if (isApp) {
+    let plain: Uint8Array | null = null;
+    try { plain = await decryptPdf(bytes); } catch { /* pede senha de verdade */ }
+    if (plain) return await PDFDocument.load(plain, { updateMetadata: false });
+  }
+  throw new Error("Este PDF é protegido por senha. Remova a proteção para poder editá-lo.");
 }
 
 /** Troca caracteres que a fonte padrão não consegue escrever. */

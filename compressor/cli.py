@@ -19,6 +19,20 @@ def progresso(feitas: int, total: int):
     print(f"PROGRESSO {feitas} {total}", flush=True)
 
 
+def descriptografar(entrada: str, saida: str) -> dict:
+    """Tira a criptografia de PDFs que abrem sem senha (só restrições de permissão,
+    comum em certidões e documentos de órgãos públicos)."""
+    import pymupdf
+    doc = pymupdf.open(entrada)
+    try:
+        if doc.needs_pass and not doc.authenticate(""):
+            raise ValueError("PDF protegido por senha")
+        doc.save(saida, encryption=pymupdf.PDF_ENCRYPT_NONE, garbage=1)
+    finally:
+        doc.close()
+    return {"ok": True}
+
+
 def servir() -> int:
     """Modo servidor: uma requisição JSON por linha no stdin, uma resposta JSON por linha no stdout.
     Fica aberto enquanto o usuário edita (evita os ~3 s de abertura a cada edição)."""
@@ -35,6 +49,8 @@ def servir() -> int:
             elif cmd == "lines":
                 from edit_text import linhas
                 r = {"lines": linhas(req["in"], int(req["page"]), req.get("tessdata"))}
+            elif cmd == "decrypt":
+                r = descriptografar(req["in"], req["out"])
             elif cmd == "ping":
                 r = {"ok": True}
             else:

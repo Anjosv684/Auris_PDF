@@ -19,7 +19,7 @@ struct Launch {
 
 struct Pending(Mutex<Vec<Launch>>);
 
-/// Interpreta a linha de comando: `AurisPDF.exe [--comprimir|--juntar|--imprimir] arquivo.pdf ...`
+/// Interpreta a linha de comando: `AurisPDF.exe [--comprimir|--juntar|--imprimir|--assinar] arquivo.pdf ...`
 fn parse_args(args: &[String], cwd: Option<&str>) -> Option<Launch> {
     let mut action = "abrir".to_string();
     let mut paths = vec![];
@@ -29,6 +29,7 @@ fn parse_args(args: &[String], cwd: Option<&str>) -> Option<Launch> {
             "--juntar" => action = "juntar".into(),
             "--imprimir" => action = "imprimir".into(),
             "--imagens" => action = "imagens".into(),
+            "--assinar" => action = "assinar".into(),
             s if s.starts_with("--") || s.starts_with("-psn") => {}
             s => {
                 let mut p = PathBuf::from(s);
@@ -362,6 +363,27 @@ async fn edit_text(request: Request<'_>) -> Result<Response, String> {
         let (input, output) = (temp_pdf("edit-in"), temp_pdf("edit-out"));
         std::fs::write(&input, &bytes).map_err(|e| e.to_string())?;
         let r = engine_request(&serde_json::json!({ "cmd": "edit", "in": input, "out": output, "edits": edits }));
+        let _ = std::fs::remove_file(&input);
+        let pdf = r.and_then(|_| std::fs::read(&output).map_err(|e| e.to_string()));
+        let _ = std::fs::remove_file(&output);
+        pdf.map(Response::new)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Tira a criptografia de um PDF que abre sem senha (só restrições de permissão).
+/// Corpo: PDF. Resposta: PDF sem criptografia. Erro "PDF protegido por senha." se pedir senha para abrir.
+#[tauri::command]
+async fn decrypt_pdf(request: Request<'_>) -> Result<Response, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Conteúdo inválido".into());
+    };
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (input, output) = (temp_pdf("dec-in"), temp_pdf("dec-out"));
+        std::fs::write(&input, &bytes).map_err(|e| e.to_string())?;
+        let r = engine_request(&serde_json::json!({ "cmd": "decrypt", "in": input, "out": output }));
         let _ = std::fs::remove_file(&input);
         let pdf = r.and_then(|_| std::fs::read(&output).map_err(|e| e.to_string()));
         let _ = std::fs::remove_file(&output);
@@ -725,6 +747,7 @@ fn main() {
             engine_warmup,
             text_lines,
             edit_text,
+            decrypt_pdf,
             list_printers,
             printer_caps,
             printer_preferences,
