@@ -1,2 +1,1 @@
-• Juntar, assinar e organizar agora funcionam com certidões e PDFs de órgãos públicos (antes aparecia "protegido por senha" por engano).
-• Novo: selecione PDFs no Windows, clique com o botão direito e escolha "Assinar com Auris PDF".
+• Correção: agora dá para selecionar e copiar o texto dos PDFs de novo (arraste com o mouse e use Ctrl+C ou o botão direito → Copiar).

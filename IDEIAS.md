@@ -3,7 +3,7 @@
 Lista de pedidos para juntar várias melhorias numa atualização só.
 Quando uma ideia entra numa versão publicada, ela passa para "Já lançado".
 
-## Para a próxima versão (1.0.11)
+## Para a próxima versão (1.0.12)
 
 _(nada ainda)_
 
@@ -12,6 +12,10 @@ _(nada ainda)_
 _(nada ainda)_
 
 ## Já lançado
+
+### 1.0.11
+Correção urgente (01/12/2026):
+- **Selecionar e copiar texto do PDF:** o cursor virava "I" em cima do texto, mas não selecionava. A regra que impede selecionar botões/ícones (`user-select: none` no body) valia também para a camada de texto do pdf.js; agora a camada de texto é selecionável.
 
 ### 1.0.10
 Assinar pelo Explorer e certidões que davam "protegido por senha" (30/11/2026):

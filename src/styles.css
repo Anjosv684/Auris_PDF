@@ -167,6 +167,8 @@ button { cursor: pointer; }
 .viewer-container { position: absolute; inset: 0; overflow: auto; }
 .viewer-container.hand { cursor: grab; }
 .viewer-container.hand.dragging { cursor: grabbing; }
+/* o body bloqueia seleção (botões/ícones); o texto do PDF precisa poder ser selecionado e copiado */
+.pdfViewer .textLayer { -webkit-user-select: text; user-select: text; }
 .viewer-container.hand .textLayer { pointer-events: none; }
 .pdfViewer { padding: 16px 0 40px; }
 .pdfViewer .page { margin: 14px auto !important; border: none !important; box-shadow: 0 6px 24px rgba(0,0,0,.45); border-radius: 2px; }
