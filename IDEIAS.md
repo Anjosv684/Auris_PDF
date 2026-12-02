@@ -3,7 +3,7 @@
 Lista de pedidos para juntar várias melhorias numa atualização só.
 Quando uma ideia entra numa versão publicada, ela passa para "Já lançado".
 
-## Para a próxima versão (1.0.12)
+## Para a próxima versão (1.0.13)
 
 _(nada ainda)_
 
@@ -12,6 +12,13 @@ _(nada ainda)_
 _(nada ainda)_
 
 ## Já lançado
+
+### 1.0.12
+Assinar em tela cheia com zoom, modelos em lista suspensa e Juntar com miniaturas (02/12/2026):
+- **Assinar PDFs em tela cheia:** as opções ficam numa barra lateral à esquerda e o PDF ocupa o resto da janela, do tamanho real, com zoom (botões, Ctrl + roda do mouse, "página inteira" e "aproximar no quadro"). Com zoom, arrastar fora do quadro move a página. Trocar de PDF volta para a página inteira.
+- **Juntar PDFs: arrastar para ordenar e miniatura:** cada PDF da lista mostra a 1ª página em miniatura, o número da ordem e a quantidade de páginas; a ordem muda arrastando a linha com o mouse (saíram as setinhas).
+- **Arrastar PDFs do Explorer para Juntar/Assinar:** com uma dessas telas aberta, os PDFs soltos na janela entram na lista (antes abriam em abas). Assim dá para selecionar vários no Explorer com a caixa do mouse e soltar no Auris.
+- **Modelos do quadro em lista suspensa:** no lugar da grade com os 10 modelos, uma lista que abre com a miniatura e o nome de cada um.
 
 ### 1.0.11
 Correção urgente (01/12/2026):

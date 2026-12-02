@@ -34,6 +34,7 @@ export default function App() {
   const sidebar = useStore((s) => s.sidebar);
   const search = useStore((s) => s.search);
   const sigPanel = useStore((s) => s.sigPanel);
+  const dialog = useStore((s) => s.dialog);
   const [dragging, setDragging] = useState(false);
 
   // senha de PDFs protegidos
@@ -73,8 +74,8 @@ export default function App() {
           signBuf = [];
           const files = await Promise.all(paths.map(readPath));
           const cur = useStore.getState().dialog;
-          const prev = cur?.kind === "sign-batch" ? cur.files ?? [] : [];
-          useStore.getState().openDialog({ kind: "sign-batch", files: [...prev, ...files.filter((f) => !prev.some((p) => p.path && p.path === f.path))] });
+          // com a tela já aberta, ela mesma junta os novos à lista (sem repetir o mesmo arquivo)
+          useStore.getState().openDialog({ kind: "sign-batch", files });
         }, 700);
         return;
       }
@@ -237,6 +238,13 @@ export default function App() {
       e.preventDefault();
       const files = [...(e.dataTransfer?.files || [])];
       const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+      // com Juntar ou Assinar aberto, os PDFs entram na lista dessa tela em vez de abrir em abas
+      const dlg = useStore.getState().dialog;
+      if (pdfs.length && (dlg?.kind === "merge" || dlg?.kind === "sign-batch")) {
+        const got = await Promise.all(pdfs.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
+        useStore.getState().openDialog({ kind: dlg.kind, files: got });
+        return;
+      }
       for (const f of pdfs) openBytes({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
       const imgs = files.filter((f) => f.type.startsWith("image/"));
       if (imgs.length && getActiveTab() && useStore.getState().view === "doc") for (const f of imgs) await addImageAt(f);
@@ -280,7 +288,7 @@ export default function App() {
       <UpdateUI />
       <PrintJobs />
       <Tooltip />
-      {dragging && <div className="dropzone-overlay">Solte para abrir</div>}
+      {dragging && <div className="dropzone-overlay">{dialog?.kind === "merge" || dialog?.kind === "sign-batch" ? "Solte para adicionar à lista" : "Solte para abrir"}</div>}
     </div>
   );
 }

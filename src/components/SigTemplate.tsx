@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { loadMeasure, TEMPLATES, templateById, type FontKey, type Measure, type RGB, type SigData } from "../lib/sigtemplates";
 
 export function useMeasure() {
@@ -41,20 +42,44 @@ export function SigSvg({ tpl, w, h, data, img, m, className }: { tpl: string; w:
   );
 }
 
-/** Grade com os 10 modelos; o escolhido vira o padrão. */
-export function TemplatePicker({ value, onPick, data, img }: { value: string; onPick: (id: string) => void; data: SigData; img?: string | null }) {
+/** Lista suspensa com os modelos (miniatura + nome); o escolhido vira o padrão. */
+export function TemplateSelect({ value, onPick, data, img }: { value: string; onPick: (id: string) => void; data: SigData; img?: string | null }) {
   const m = useMeasure();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); setOpen(false); } };
+    window.addEventListener("pointerdown", out, true);
+    window.addEventListener("keydown", esc, true);
+    // deixa o item escolhido à vista
+    box.current?.querySelector(".tpl-opt.on")?.scrollIntoView({ block: "nearest" });
+    return () => { window.removeEventListener("pointerdown", out, true); window.removeEventListener("keydown", esc, true); };
+  }, [open]);
   if (!m) return null;
+  const cur = templateById(value);
+  const art = (id: string, size: [number, number]) => (
+    <div className="tpl-art" style={{ aspectRatio: `${size[0]} / ${size[1]}` }}><SigSvg tpl={id} w={size[0]} h={size[1]} data={data} img={img} m={m} /></div>
+  );
   return (
-    <div className="tpl-grid">
-      {TEMPLATES.map((t) => (
-        <button key={t.id} className={`tpl ${value === t.id ? "on" : ""}`} onClick={() => onPick(t.id)} title={`Usar o modelo “${t.label}”`}>
-          <div className="tpl-art" style={{ aspectRatio: `${t.size[0]} / ${t.size[1]}` }}>
-            <SigSvg tpl={t.id} w={t.size[0]} h={t.size[1]} data={data} img={img} m={m} />
-          </div>
-          <span>{t.label}</span>
-        </button>
-      ))}
+    <div className="tpl-select" ref={box}>
+      <button type="button" className={`tpl-cur ${open ? "open" : ""}`} onClick={() => setOpen(!open)} title="Escolher o modelo do quadro">
+        {art(cur.id, cur.size)}
+        <span className="nm">{cur.label}</span>
+        <ChevronDown size={16} className="chev" />
+      </button>
+      {open && (
+        <div className="tpl-menu">
+          {TEMPLATES.map((t) => (
+            <button type="button" key={t.id} className={`tpl-opt ${value === t.id ? "on" : ""}`} onClick={() => { onPick(t.id); setOpen(false); }}>
+              {art(t.id, t.size)}
+              <span className="nm">{t.label}</span>
+              {value === t.id && <Check size={15} className="ok" />}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

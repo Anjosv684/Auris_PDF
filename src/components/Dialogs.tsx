@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { X, Plus, ArrowUp, ArrowDown, Trash2, Upload, Eraser, Check } from "lucide-react";
+import { X, Plus, ArrowUp, ArrowDown, Trash2, Upload, Eraser, Check, GripVertical } from "lucide-react";
 import { useStore, runTask, getActiveTab, type Dialog } from "../lib/store";
 import { mergePdfs, extractPages, imagesToPdf, pdfToImages } from "../lib/pages";
 import { compressPdf, LEVELS, type Level } from "../lib/compress";
@@ -8,7 +8,7 @@ import { pickFiles, saveAs, saveMany, isApp, writePath, compressNative, type Pic
 import { fmtSize, baseName, parseRanges, uid, removeWhite, loadImage } from "../lib/util";
 import { addImageAt, openBytes } from "../lib/actions";
 import { SignBatchDialog } from "./SignBatch";
-import { openPdf } from "../lib/pdfjs";
+import { openPdf, renderPage } from "../lib/pdfjs";
 import { appVersion, checkForUpdate } from "../lib/updater";
 import { PrintDialog } from "./PrintDialog";
 import { FeatureIcon, type Feature } from "./icons";
@@ -53,19 +53,28 @@ export function Dialogs() {
 }
 
 // ---------------- juntar ----------------
-type MItem = { id: string; name: string; bytes: Uint8Array; pages: string; count: number };
+type MItem = { id: string; name: string; bytes: Uint8Array; pages: string; count: number; thumb?: string };
+
+/** Miniatura da 1ª página (JPEG pequeno). */
+async function firstPageThumb(pdf: Awaited<ReturnType<typeof openPdf>>) {
+  try { return (await renderPage(pdf, 1, { width: 120 })).toDataURL("image/jpeg", 0.8); } catch { return undefined; }
+}
 
 function MergeDialog({ d }: { d: Extract<Dialog, { kind: "merge" }> }) {
   const [list, setList] = useState<MItem[]>([]);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const rows = useRef(new Map<string, HTMLDivElement>());
   const add = async (files: { name: string; bytes: Uint8Array }[]) => {
     const items = await Promise.all(files.map(async (f) => {
       const pdf = await openPdf(f.bytes).catch(() => null);
       const count = pdf?.numPages ?? 0;
+      const thumb = pdf ? await firstPageThumb(pdf) : undefined;
       pdf?.destroy();
-      return { id: uid(), name: f.name, bytes: f.bytes, pages: "", count };
+      return { id: uid(), name: f.name, bytes: f.bytes, pages: "", count, thumb };
     }));
     setList((l) => [...l, ...items.filter((i) => i.count)]);
   };
+  const firstFiles = useRef(d.files);
   useEffect(() => {
     (async () => {
       if (d.files?.length) return add(d.files);
@@ -73,13 +82,39 @@ function MergeDialog({ d }: { d: Extract<Dialog, { kind: "merge" }> }) {
       if (t) add([{ name: t.name, bytes: await tabBytes(t) }]);
     })();
   }, []);
-  const move = (i: number, dir: number) => setList((l) => {
-    const n = [...l];
-    const j = i + dir;
-    if (j < 0 || j >= n.length) return l;
-    [n[i], n[j]] = [n[j], n[i]];
-    return n;
-  });
+  // PDFs arrastados para a janela (ou vindos do Explorer) com a tela já aberta
+  useEffect(() => {
+    if (!d.files?.length || d.files === firstFiles.current) return;
+    add(d.files);
+  }, [d.files]);
+
+  // arrastar a linha com o mouse para mudar a ordem
+  const dragStart = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("input, button")) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDragId(id);
+  };
+  const dragMove = (e: React.PointerEvent) => {
+    if (!dragId) return;
+    setList((l) => {
+      const from = l.findIndex((x) => x.id === dragId);
+      // posição de destino: quantas linhas (sem a arrastada) têm o meio acima do mouse
+      let to = 0;
+      for (const x of l) {
+        if (x.id === dragId) continue;
+        const r = rows.current.get(x.id)?.getBoundingClientRect();
+        if (r && e.clientY > r.top + r.height / 2) to++;
+      }
+      if (to === from) return l;
+      const n = [...l];
+      const [it] = n.splice(from, 1);
+      n.splice(to, 0, it);
+      return n;
+    });
+  };
+  const dragEnd = () => setDragId(null);
+
   const addTabs = async () => {
     const tabs = useStore.getState().tabs.filter((t) => !list.some((l) => l.name === t.name));
     add(await Promise.all(tabs.map(async (t) => ({ name: t.name, bytes: await tabBytes(t) }))));
@@ -107,20 +142,25 @@ function MergeDialog({ d }: { d: Extract<Dialog, { kind: "merge" }> }) {
       <div className="row" style={{ flex: "none" }}>
         <button className="btn ghost" style={{ flex: "none" }} onClick={async () => add(await pickFiles("pdf"))}><Plus size={16} /> Adicionar arquivos</button>
         {useStore.getState().tabs.length > 1 && <button className="btn ghost" style={{ flex: "none" }} onClick={addTabs}>Adicionar abas abertas</button>}
+        {list.length > 1 && <span className="muted" style={{ marginLeft: "auto", fontSize: 12 }}>Arraste para mudar a ordem</span>}
       </div>
-      <div className="filelist">
+      <div className={`filelist merge-list ${dragId ? "dragging" : ""}`}>
         {list.map((m, i) => (
-          <div key={m.id} className="fileitem">
-            <span className="pdf-badge">PDF</span>
-            <span className="nm" title={m.name}>{m.name}</span>
-            <span className="muted">{m.count} pág.</span>
+          <div key={m.id} ref={(el) => { if (el) rows.current.set(m.id, el); else rows.current.delete(m.id); }}
+            className={`fileitem merge-item ${dragId === m.id ? "lifted" : ""}`}
+            onPointerDown={(e) => dragStart(e, m.id)} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}>
+            <GripVertical size={16} className="grip" />
+            <span className="merge-n">{i + 1}</span>
+            <div className="merge-thumb">{m.thumb ? <img src={m.thumb} draggable={false} /> : <span className="pdf-badge">PDF</span>}</div>
+            <div className="merge-info">
+              <span className="nm" title={m.name}>{m.name}</span>
+              <span className="muted">{m.count} {m.count > 1 ? "páginas" : "página"}</span>
+            </div>
             <input placeholder="todas (ex.: 1-3, 5)" value={m.pages} onChange={(e) => setList((l) => l.map((x) => (x.id === m.id ? { ...x, pages: e.target.value } : x)))} title="Páginas a incluir" />
-            <button className="ib" title="Mover para cima" onClick={() => move(i, -1)}><ArrowUp size={15} /></button>
-            <button className="ib" title="Mover para baixo" onClick={() => move(i, 1)}><ArrowDown size={15} /></button>
             <button className="ib" title="Remover da lista" onClick={() => setList((l) => l.filter((x) => x.id !== m.id))}><Trash2 size={15} /></button>
           </div>
         ))}
-        {!list.length && <div className="muted">Adicione pelo menos dois PDFs.</div>}
+        {!list.length && <div className="muted">Adicione pelo menos dois PDFs (ou arraste do Explorer para cá).</div>}
       </div>
     </Modal>
   );

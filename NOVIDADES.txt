@@ -1,1 +1,4 @@
-• Correção: agora dá para selecionar e copiar o texto dos PDFs de novo (arraste com o mouse e use Ctrl+C ou o botão direito → Copiar).
+• Assinar PDFs ficou mais confortável: as opções ficam numa barra ao lado e o PDF aparece grande, com zoom (Ctrl + roda do mouse) para posicionar a assinatura com precisão.
+• Os modelos do quadro de assinatura agora ficam numa lista suspensa, com a miniatura de cada um.
+• Juntar PDFs: cada arquivo mostra uma miniatura da página, e a ordem muda arrastando com o mouse.
+• Dá para arrastar vários PDFs do Windows direto para as telas de Juntar e Assinar.
