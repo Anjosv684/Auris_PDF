@@ -3,7 +3,7 @@
 Lista de pedidos para juntar várias melhorias numa atualização só.
 Quando uma ideia entra numa versão publicada, ela passa para "Já lançado".
 
-## Para a próxima versão (1.0.13)
+## Para a próxima versão (1.0.14)
 
 _(nada ainda)_
 
@@ -12,6 +12,12 @@ _(nada ainda)_
 _(nada ainda)_
 
 ## Já lançado
+
+### 1.0.13
+Correção urgente (07/12/2026):
+- **O Auris parava de abrir até reiniciar o Windows:** a janela nascia oculta (`"visible": false`) e, em algumas máquinas, o WebView2 falhava com `0x80070578` e o app fechava calado. Agora a janela nasce visível. Não voltar para `false`.
+- **App travado não bloqueia mais os próximos cliques:** se a instância aberta não responde, o Auris pergunta se pode fechá-la e abrir de novo com o mesmo PDF (`resgate.rs`).
+- **Ler e salvar arquivos fora da thread da janela:** PDF em pasta de rede lenta não congela mais o app.
 
 ### 1.0.12
 Assinar em tela cheia com zoom, modelos em lista suspensa e Juntar com miniaturas (02/12/2026):

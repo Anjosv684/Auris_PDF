@@ -102,10 +102,11 @@ export async function takeLaunch(): Promise<Launch[]> {
   return invoke<Launch[]>("take_launch");
 }
 
-export async function onLaunch(cb: (l: Launch) => void) {
+/** Avisa que há arquivos novos esperando: quem recebe busca com `takeLaunch` (a resposta também mostra ao backend que a interface está viva). */
+export async function onLaunch(cb: () => void) {
   if (!isApp) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
-  return listen<Launch>("launch", (e) => cb(e.payload));
+  return listen("launch", () => cb());
 }
 
 export async function openDefaultAppsSettings() {

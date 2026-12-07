@@ -1,4 +1,3 @@
-• Assinar PDFs ficou mais confortável: as opções ficam numa barra ao lado e o PDF aparece grande, com zoom (Ctrl + roda do mouse) para posicionar a assinatura com precisão.
-• Os modelos do quadro de assinatura agora ficam numa lista suspensa, com a miniatura de cada um.
-• Juntar PDFs: cada arquivo mostra uma miniatura da página, e a ordem muda arrastando com o mouse.
-• Dá para arrastar vários PDFs do Windows direto para as telas de Juntar e Assinar.
+• Corrigido: em alguns computadores o Auris PDF parava de abrir (nem o programa, nem os PDFs) até reiniciar o Windows.
+• Se o Auris PDF travar, ao abrir outro PDF ele pergunta se você quer fechar e abrir de novo, sem precisar reiniciar o computador.
+• Abrir e salvar PDFs em pastas de rede lentas não congela mais a janela.

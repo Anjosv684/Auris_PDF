@@ -4,10 +4,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod print;
+mod resgate;
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{Emitter, Manager, State};
 
@@ -59,18 +61,37 @@ fn parse_args(args: &[String], cwd: Option<&str>) -> Option<Launch> {
 
 #[tauri::command]
 fn take_launch(state: State<Pending>) -> Vec<Launch> {
+    resgate::interface_respondeu();
     std::mem::take(&mut *state.0.lock().unwrap())
 }
 
+/// Reabre o app com os arquivos que a interface travada não chegou a receber.
+fn reopen(app: &tauri::AppHandle) {
+    let pending = std::mem::take(&mut *app.state::<Pending>().0.lock().unwrap());
+    let mut args = vec![];
+    if let Some(action) = pending.last().map(|l| l.action.clone()) {
+        if action != "abrir" {
+            args.push(format!("--{action}"));
+        }
+        args.extend(pending.into_iter().filter(|l| l.action == action).flat_map(|l| l.paths));
+    }
+    resgate::reiniciar(&args, &app.config().identifier);
+}
+
+// Leitura e gravação fora da thread da janela: um arquivo em rede lenta ou fora do ar congelava o app inteiro.
 #[tauri::command]
-fn read_file(path: String) -> Result<Response, String> {
-    std::fs::read(&path)
-        .map(Response::new)
-        .map_err(|e| format!("Não foi possível ler o arquivo: {e}"))
+async fn read_file(path: String) -> Result<Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::read(&path)
+            .map(Response::new)
+            .map_err(|e| format!("Não foi possível ler o arquivo: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn write_file(request: Request) -> Result<(), String> {
+async fn write_file(request: Request<'_>) -> Result<(), String> {
     let raw = request
         .headers()
         .get("path")
@@ -80,13 +101,18 @@ fn write_file(request: Request) -> Result<(), String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("Conteúdo inválido".into());
     };
-    // grava num temporário e troca: nunca deixa o arquivo pela metade
-    let tmp = format!("{path}.auris-tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| format!("Não foi possível salvar: {e}"))?;
-    std::fs::rename(&tmp, &path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("Não foi possível salvar (o arquivo está aberto em outro programa?): {e}")
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        // grava num temporário e troca: nunca deixa o arquivo pela metade
+        let tmp = format!("{path}.auris-tmp");
+        std::fs::write(&tmp, &bytes).map_err(|e| format!("Não foi possível salvar: {e}"))?;
+        std::fs::rename(&tmp, &path).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("Não foi possível salvar (o arquivo está aberto em outro programa?): {e}")
+        })
     })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(windows)]
@@ -711,28 +737,46 @@ async fn sign_many(thumbprint: String, items: Vec<String>, ess_attr: String) -> 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().to_string());
+    let context = tauri::generate_context!();
+    resgate::antes_de_abrir(&args, &context.config().identifier);
     let initial = parse_args(&args, cwd.as_deref()).into_iter().collect::<Vec<_>>();
 
     tauri::Builder::default()
         // precisa ser o primeiro plugin: um 2º clique em PDF abre numa aba da janela já aberta
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            if let Some(l) = parse_args(&argv, Some(&cwd)) {
-                let _ = app.emit("launch", l);
-            }
             if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
+            // fora da thread da janela: checar um arquivo em rede fora do ar pode demorar
+            let app = app.clone();
+            std::thread::spawn(move || {
+                if let Some(l) = parse_args(&argv, Some(&cwd)) {
+                    app.state::<Pending>().0.lock().unwrap().push(l);
+                }
+                // a interface busca os arquivos com `take_launch`, o que também prova que está viva
+                let pedido = resgate::novo_pedido();
+                let _ = app.emit("launch", ());
+                resgate::vigiar(pedido, Duration::from_secs(15), || reopen(&app));
+            });
         }))
+        // abertura: se a interface não carregar, oferece reabrir
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("vigia")
+                .setup(|app, _| {
+                    let app = app.clone();
+                    let pedido = resgate::novo_pedido();
+                    std::thread::spawn(move || resgate::vigiar(pedido, Duration::from_secs(40), || reopen(&app)));
+                    Ok(())
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // a janela nasce invisível e só aparece com a tela de abertura já desenhada (sem flash preto/branco)
-        .on_page_load(|webview, payload| {
-            if payload.event() == tauri::webview::PageLoadEvent::Finished {
-                let _ = webview.window().show();
-            }
-        })
+        // a janela precisa nascer visível ("visible": true no tauri.conf.json): com ela oculta, o WebView2
+        // pode falhar com 0x80070578 e o app fecha calado em toda abertura. O backgroundColor evita o flash branco.
         .manage(Pending(Mutex::new(initial)))
         .invoke_handler(tauri::generate_handler![
             take_launch,
@@ -757,7 +801,7 @@ fn main() {
             sign_with_certificate,
             sign_many_with_certificate
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("erro ao iniciar o Auris PDF");
 }
 

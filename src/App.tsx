@@ -125,8 +125,9 @@ export default function App() {
         }, 700);
       }
     };
-    takeLaunch().then((ls) => ls.forEach(handle));
-    const un = onLaunch(handle);
+    const take = () => takeLaunch().then((ls) => ls.forEach(handle));
+    const un = onLaunch(take);
+    un.then(take); // só depois de escutar, para não perder arquivo que chegue durante a abertura
     return () => { un.then((f) => f()); };
   }, []);
 
