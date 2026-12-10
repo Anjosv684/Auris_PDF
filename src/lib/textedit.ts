@@ -1,8 +1,8 @@
-// Edição do texto original do PDF: o motor apaga a linha e reescreve no mesmo lugar.
+// Edição do texto original do PDF: o motor apaga o texto e reescreve no mesmo lugar, com a fonte do próprio PDF.
 // Em páginas escaneadas, a linha vem do OCR e a edição repinta o papel e escreve por cima.
 import { useStore } from "./store";
 import { buildPdf } from "./export";
-import { editTextNative, textLines, type TextLine } from "./platform";
+import { editTextNative, textLines, type TextLine, type TextStyle } from "./platform";
 import type { Tab } from "./types";
 import { track } from "./telemetry";
 
@@ -20,25 +20,29 @@ export function linesOf(t: Tab, page: number): Promise<TextLine[]> {
   return p;
 }
 
-/** `move`: deslocamento [dx, dy] em pontos do PDF (arrastar o texto para outro lugar). */
-export async function applyTextEdit(t: Tab, page: number, line: TextLine, text: string, pageLines: TextLine[], move?: [number, number]) {
-  track(text === line.text && move ? "mover_texto" : "editar_texto", { escaneado: !!line.scanned });
+type Change = { move?: [number, number]; width?: number; style?: TextStyle };
+
+/** `move`: deslocamento [dx, dy] em pontos do PDF; `width`: largura escolhida; `style`: só o que foi trocado na barrinha. */
+export async function applyTextEdit(t: Tab, page: number, line: TextLine, text: string, pageLines: TextLine[], change: Change = {}) {
+  const onlyMove = !!change.move && text === line.text.replace(/\s+$/, "") && !change.width && !Object.keys(change.style ?? {}).length;
+  track(onlyMove ? "mover_texto" : "editar_texto", { escaneado: !!line.scanned });
   const st = useStore.getState();
-  st.set({ busy: move && text === line.text ? "Movendo o texto…" : "Aplicando a edição…" });
+  st.set({ busy: onlyMove ? "Movendo o texto…" : "Aplicando a edição…" });
   try {
     // formulários preenchidos entram no PDF antes; anotações continuam como objetos
     const base = t.formDirty ? await buildPdf({ ...t, objects: [] }) : t.bytes;
-    const mv = move && (Math.abs(move[0]) > 0.5 || Math.abs(move[1]) > 0.5) ? { move } : {};
-    const edit = line.scanned
-      ? {
-          page, rect: line.bbox, text, scanned: true, original: line.text,
-          // outras linhas da página: ajudam o motor a reconhecer a fonte do documento
-          context: pageLines.filter((l) => l !== line && l.text.length >= 6).slice(0, 10).map((l) => ({ rect: l.bbox, text: l.text })),
-          ...mv,
-        }
-      : { page, rect: line.bbox, text, ...mv };
+    const edit = {
+      page, rect: line.bbox, text, original: line.text, ...change,
+      ...(line.scanned && {
+        scanned: true, maxw: line.maxw, words: line.words,
+        // outras linhas da página: ajudam o motor a reconhecer a fonte do documento
+        context: pageLines.filter((l) => l.scanned && l !== line && l.text.length >= 6).slice(0, 10).map((l) => ({ rect: l.bbox, text: l.text })),
+      }),
+    };
     const out = await editTextNative(base, [edit]);
-    useStore.getState().replaceBytes(t.id, out, { record: true, keepObjects: true });
+    useStore.getState().replaceBytes(t.id, out.bytes, { record: true, keepObjects: true });
+    if (out.fit === 1) st.toast("O texto não cabia no espaço, então a letra diminuiu um pouco.", "info");
+    if (out.fit === 2) st.toast("Não havia espaço livre para tudo isso. Confira se encostou em outro texto: dá para arrastar ou diminuir a letra.", "info");
   } catch (e) {
     st.toast((e as Error).message || String(e), "err");
   } finally {

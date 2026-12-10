@@ -1,50 +1,14 @@
-"""Edição do texto original do PDF.
+"""Edição do texto do PDF (comandos "lines" e "edit" do modo servidor).
 
-Para cada edição: lê a formatação da linha (fonte, tamanho, cor, posição), apaga só os
-caracteres daquela linha (imagens e desenhos ficam) e escreve o texto novo no mesmo
-lugar, com a fonte padrão mais parecida (Helvetica/Arial, Times, Courier).
+Texto de verdade: ver texto_pdf.py (reescreve com a fonte do próprio PDF).
+Texto em imagem (escaneado): a linha vem do OCR; a edição repinta o papel e escreve por cima.
 """
-import os
+import itertools
 
 import pymupdf
 
-_FONTES = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
-# família -> (normal, negrito, itálico, negrito+itálico): arquivo do Windows e Base-14 de reserva
-_FAMILIAS = {
-    "sans": (("arial.ttf", "helv"), ("arialbd.ttf", "hebo"), ("ariali.ttf", "heit"), ("arialbi.ttf", "hebi")),
-    "serif": (("times.ttf", "tiro"), ("timesbd.ttf", "tibo"), ("timesi.ttf", "tiit"), ("timesbi.ttf", "tibi")),
-    "mono": (("cour.ttf", "cour"), ("courbd.ttf", "cobo"), ("couri.ttf", "coit"), ("courbi.ttf", "cobi")),
-}
-_SERIF = ("times", "serif", "georgia", "garamond", "cambria", "book", "minion", "roman")
-_BOLD = ("bold", "black", "heavy", "semibold", "demi")
-
-
-def _estilo(span) -> tuple[str, bool, bool]:
-    nome, flags = span["font"].lower(), span["flags"]
-    if flags & 8 or "cour" in nome or "mono" in nome:
-        fam = "mono"
-    elif flags & 4 or any(k in nome for k in _SERIF):
-        fam = "serif"
-    else:
-        fam = "sans"
-    negrito = bool(flags & 16) or any(k in nome for k in _BOLD)
-    italico = bool(flags & 2) or "italic" in nome or "oblique" in nome
-    return fam, negrito, italico
-
-
-def _fonte(fam: str, negrito: bool, italico: bool, texto: str) -> dict:
-    """Fonte padrão do PDF (Helvetica = Arial, Times, Courier) quando o texto cabe no Latin-1
-    (todo o português): copiar/buscar sai exatamente igual ao digitado. Com travessão, aspas
-    curvas, reticências etc., usa a fonte TrueType equivalente do Windows."""
-    arquivo, base14 = _FAMILIAS[fam][(1 if negrito else 0) + (2 if italico else 0)]
-    caminho = os.path.join(_FONTES, arquivo)
-    if any(ord(c) > 255 for c in texto) and os.path.exists(caminho):
-        return {"fontname": "AU" + arquivo.split(".")[0], "fontfile": caminho}
-    return {"fontname": base14}
-
-
-def _rgb(cor: int) -> tuple:
-    return ((cor >> 16) & 255) / 255, ((cor >> 8) & 255) / 255, (cor & 255) / 255
+import texto_pdf as tp
+from fontes import FonteNova, estilo, parecida, sem_prefixo
 
 
 def _cores_da_area(page, area):
@@ -65,10 +29,11 @@ def _cores_da_area(page, area):
     def mediana(cs):
         return tuple(sorted(c[i] for c in cs)[len(cs) // 2] / 255 for i in range(3))
 
-    # papel: mediana da faixa ao redor, só com os pixels claros (ignora traços que encostem)
+    # papel: a cor mais comum na faixa ao redor (ignora traços que encostem)
     borda.sort(key=sum)
-    papel = mediana(borda[len(borda) // 4:] or dentro)
-    dentro.sort(key=sum)
+    papel = mediana(borda[len(borda) // 4:] if sum(borda[len(borda) // 2]) > 380 else borda)
+    # tinta: o que mais se afasta do papel, seja mais escuro ou mais claro (texto branco em faixa colorida)
+    dentro.sort(key=lambda c: -sum(abs(c[i] / 255 - papel[i]) for i in range(3)))
     tinta = mediana(dentro[: max(1, len(dentro) // 12)])
     return papel, tinta
 
@@ -78,7 +43,18 @@ _DESCE = set("gjpqyçQ,;()[]{}|/")
 
 def _tinta(pix):
     import numpy as np
-    return np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width) < 140
+    a = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width)
+    if np.median(a) < 128:
+        a = 255 - a  # texto claro em fundo escuro
+    return a < 140
+
+
+def _base(page, area) -> float:
+    """Linha de base lida dos pixels: a última faixa com bastante tinta (pernas de "g", "p", "ç" têm pouca)."""
+    a = _tinta(page.get_pixmap(clip=area, dpi=300, colorspace=pymupdf.csGRAY, alpha=False))
+    faixas = a.sum(axis=1)
+    cheias = [i for i, n in enumerate(faixas) if n > faixas.max() * 0.35]
+    return area.y0 + (cheias[-1] + 1) * 72 / 300 if cheias and faixas.max() > 0 else area.y1 - area.height * 0.2
 
 
 def _encaixe(a, b) -> float:
@@ -141,10 +117,14 @@ def _familia_da_pagina(page, contexto: list[dict]) -> str | None:
     return max(votos, key=votos.get)
 
 
-def _editar_escaneado(page, area: pymupdf.Rect, texto: str, original: str, contexto: list[dict] | None = None,
-                      mover: tuple[float, float] = (0.0, 0.0)):
+def _editar_escaneado(page, vista: pymupdf.Rect, texto: str, original: str, contexto: list[dict] | None = None,
+                      mover: tuple[float, float] = (0.0, 0.0), muda: dict | None = None, largura: float | None = None, palavras: list | None = None) -> str:
     """Página escaneada: pinta a linha com a cor do papel (apagando os pixels da foto)
     e escreve o texto novo como texto de verdade, na cor da tinta."""
+    muda = {k: v for k, v in (muda or {}).items() if v is not None}
+    area = pymupdf.Rect(vista)  # como o usuário vê (a leitura dos pixels já vem girada); `real` é na página sem giro
+    real = area * page.derotation_matrix if page.rotation else area
+    d = _vetor(page, (1, 0))
     # tudo é lido da imagem ANTES de apagar a linha
     papel, tinta = _cores_da_area(page, area)
     ref = (original or texto).strip()
@@ -157,28 +137,76 @@ def _editar_escaneado(page, area: pymupdf.Rect, texto: str, original: str, conte
         larg1 = pymupdf.Font(nome).text_length(ref, fontsize=1)
         if larg1 > 0:
             tam = area.width / larg1
-    page.add_redact_annot(area + (-1.5, -1.5, 1.5, 1.5), fill=papel)
+    base = _base(page, area)
+    recorte = fim = None
+    novas, velhas = texto.split(" "), [p[0] for p in palavras or []]
+    if velhas and not muda and "\n" not in texto and texto.strip() != original.strip() and mover == (0.0, 0.0):
+        # só mexe nas palavras que mudaram: o começo fica como está e o fim é empurrado com os próprios pixels
+        a = 0
+        while a < min(len(novas), len(velhas)) and novas[a] == velhas[a]:
+            a += 1
+        z = 0
+        while z < min(len(novas), len(velhas)) - a and novas[-1 - z] == velhas[-1 - z]:
+            z += 1
+        x_fim = palavras[-z][1] if z else None
+        if a:
+            x0 = palavras[a][1] if a < len(velhas) else palavras[-1][2] + tam * 0.27
+            largura = largura - (x0 - area.x0) if largura else None
+            area = pymupdf.Rect(x0, area.y0, max(area.x1, x0 + 1), area.y1)
+        if z:
+            fim = (x_fim, page.get_pixmap(clip=pymupdf.Rect(x_fim - 0.5, area.y0 - 1, area.x1 + 1, area.y1 + 1), dpi=300, colorspace=pymupdf.csRGB, alpha=False), area.x1)
+        texto = " ".join(novas[a:len(novas) - z])
+        real = area * page.derotation_matrix if page.rotation else area
+    if mover != (0.0, 0.0) and texto.strip() == original.strip() and not muda:
+        # só mudou de lugar: leva os próprios pixels, sem trocar a letra
+        recorte = page.get_pixmap(clip=area + (-1, -1, 1, 1), dpi=300, colorspace=pymupdf.csRGB, alpha=False)
+    page.add_redact_annot(real + (-1.5, -1.5, 1.5, 1.5), fill=papel)
     page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
                           text=pymupdf.PDF_REDACT_TEXT_REMOVE)
-    if not texto.strip():
-        return
+    if not texto.strip() and fim is None:
+        return ""
+    if recorte is not None:
+        page.insert_image(real + (-1, -1, 1, 1) + (*mover, *mover), pixmap=recorte, rotate=page.rotation)
+        return ""
     tam = max(4.0, min(tam, area.height * 1.6))
-    base = area.y1 - (tam * 0.21 if any(c in _DESCE for c in ref) else tam * 0.02)
-    for i, linha in enumerate(texto.split("\n")):
-        if linha:
-            page.insert_text((area.x0 + mover[0], base + mover[1] + i * tam * 1.2), linha, fontsize=tam, color=tinta,
-                             **_fonte(fam, negrito, False, linha))
-
-
-def _da_linha(span, area: pymupdf.Rect) -> bool:
-    """O trecho é da linha clicada (e não da vizinha que só encosta na caixa)?
-    Exige que a maior parte da altura e o meio do trecho estejam dentro da área."""
-    r = pymupdf.Rect(span["bbox"])
-    if r.height <= 0:
-        return False
-    sobra = min(r.y1, area.y1) - max(r.y0, area.y0)
-    meio = (r.y0 + r.y1) / 2
-    return sobra >= r.height * 0.6 and area.y0 - 1 <= meio <= area.y1 + 1 and r.x1 > area.x0 - 1 and r.x0 < area.x1 + 1
+    if muda.get("size"):
+        tam = float(muda["size"])
+    nome = muda.get("font") or {"serif": "Times New Roman", "mono": "Courier New"}.get(fam, "Arial")
+    negrito = negrito if muda.get("bold") is None else bool(muda["bold"])
+    arq = parecida(nome, 0, (), negrito, bool(muda.get("italic")))
+    if not arq:
+        raise ValueError("Nenhuma fonte disponível para escrever este texto.")
+    f = FonteNova(*arq, extras="".join(sorted({c for c in texto if ord(c) > 255})))
+    linhas_novas = [[c if f.tem(c) else "?" for c in l] for l in texto.split("\n")]
+    maior = max(sum(f.largura(c) for c in l) for l in linhas_novas) * tam / 1000
+    if fim and largura:
+        largura = max(largura - (fim[2] - fim[0]) - tam * 0.27, tam)
+    aviso, esc = "", 1.0
+    if largura and maior > largura:
+        # não cabe até o que vem ao lado: aperta as letras e, se precisar, diminui
+        esc = max(0.88, largura / maior)
+        if maior * esc > largura:
+            tam *= max(0.6, largura / (maior * esc))
+            aviso = "reduzido"
+    if muda.get("color"):
+        cor = int(muda["color"].lstrip("#"), 16)
+    else:
+        cor = sum(round(c * 255) << s for c, s in zip(tinta, (16, 8, 0)))
+    itens = []
+    # canto da linha (esquerda, base) levado para o sistema da escrita
+    canto = pymupdf.Point(area.x0, base) * page.derotation_matrix if page.rotation else pymupdf.Point(area.x0, base)
+    u0, v0 = tp._uv((canto.x + mover[0], canto.y + mover[1]), d)
+    for i, l in enumerate(linhas_novas):
+        u, v = u0, v0 + i * tam * 1.2
+        for c in l:
+            itens.append((f, c, u, v, tam, cor, esc, False, 255))
+            u += f.largura(c) * tam * esc / 1000
+    tp.desenhar(page, itens, d)
+    if fim:
+        x = area.x0 + (maior * esc * (largura / (maior * esc) if aviso and maior * esc > largura else 1) + tam * 0.27 if texto.strip() else 0)
+        destino = pymupdf.Rect(x - 0.5, area.y0 - 1, x + fim[2] - fim[0] + 1, area.y1 + 1)
+        page.insert_image(destino * page.derotation_matrix if page.rotation else destino, pixmap=fim[1], rotate=page.rotation)
+    return aviso
 
 
 def _vetor(page, mv) -> tuple[float, float]:
@@ -193,95 +221,162 @@ def _vetor(page, mv) -> tuple[float, float]:
     return (dx, dy)
 
 
+def _achar(blocos: list, e: dict):
+    """O bloco que o usuário editou: mesma posição e, entre os próximos, o de texto mais parecido."""
+    alvo, orig = pymupdf.Rect(e["rect"]), str(e.get("original", "")).strip()
+    melhor = None
+    for b in blocos:
+        r = tp.caixa(b)
+        dist = max(abs(a - c) for a, c in zip(r, alvo))
+        if dist < 3 and (melhor is None or (b.texto.strip() != orig, dist) < melhor[0]):
+            melhor = ((b.texto.strip() != orig, dist), b)
+    return melhor[1] if melhor else None
+
+
 def editar(entrada: str, saida: str, edicoes: list[dict]) -> dict:
     doc = pymupdf.open(entrada)
-    if doc.needs_pass:
-        doc.close()
-        raise ValueError("PDF protegido por senha")
-    feitas = 0
-    for e in edicoes:
-        page = doc[int(e["page"])]
-        area = pymupdf.Rect(e["rect"])
-        if page.rotation:
-            area = area * page.derotation_matrix
-        texto = str(e.get("text", ""))
-        mover = _vetor(page, e.get("move"))
-        if e.get("scanned"):
-            _editar_escaneado(page, area, texto, str(e.get("original", "")), e.get("context"), mover)
-            feitas += 1
-            continue
-        spans = [s for b in page.get_text("dict", clip=area)["blocks"] for l in b.get("lines", [])
-                 for s in l["spans"] if s["text"].strip() and s.get("alpha", 255) > 0 and _da_linha(s, area)]
-        if not spans:
-            continue
-        ref = max(spans, key=lambda s: len(s["text"]))
-        alvo = pymupdf.Rect()
-        for s in spans:
-            alvo |= pymupdf.Rect(s["bbox"])
-        # encolhe um pouco na vertical para não pegar as linhas vizinhas
-        m = alvo.height * 0.18
-        apagar = pymupdf.Rect(alvo.x0, alvo.y0 + m, alvo.x1, alvo.y1 - m)
-        page.add_redact_annot(apagar, fill=False)
-        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
-                              text=pymupdf.PDF_REDACT_TEXT_REMOVE)
-        if texto.strip():
-            fam, negrito, italico = _estilo(ref)
-            if e.get("bold") is not None:
-                negrito = bool(e["bold"])
-            tam = float(e.get("size") or ref["size"])
-            x, y = spans[0]["origin"]
-            x, y = x + mover[0], y + mover[1]
-            for i, linha in enumerate(texto.split("\n")):
-                if linha:
-                    page.insert_text((x, y + i * tam * 1.2), linha, fontsize=tam, color=_rgb(ref["color"]),
-                                     rotate=page.rotation, **_fonte(fam, negrito, italico, linha))
-        feitas += 1
-    doc.save(saida, garbage=3, deflate=True)
-    doc.close()
-    return {"editadas": feitas}
-
-
-def linhas(entrada: str, pagina: int, tessdata: str | None = None) -> list[dict]:
-    """Linhas editáveis de uma página. Texto normal vem como está; página escaneada usa a
-    camada de OCR que já existir ou faz o OCR na hora (sem alterar o arquivo)."""
-    doc = pymupdf.open(entrada)
     try:
-        page = doc[pagina]
-        normais = _linhas_da_pagina(page, visiveis=True)
-        if normais:
-            return normais
-        ocr = _linhas_da_pagina(page, visiveis=False)  # camada de OCR já gravada
-        if not ocr and tessdata:
-            tp = page.get_textpage_ocr(flags=0, language="por+eng", dpi=300, full=True, tessdata=tessdata)
-            ocr = _linhas_da_pagina(page, visiveis=False, textpage=tp)
-        for l in ocr:
-            l["scanned"] = True
-        return ocr
+        if doc.needs_pass and not doc.authenticate(""):
+            raise ValueError("PDF protegido por senha")
+        avisos = []
+        for e in edicoes:
+            page = doc[int(e["page"])]
+            e = dict(e)
+            if page.rotation and not e.get("scanned"):
+                e["rect"] = list(pymupdf.Rect(e["rect"]) * page.derotation_matrix)
+            mover = _vetor(page, e.get("move"))
+            texto, muda = str(e.get("text", "")), e.get("style") or {}
+            if e.get("scanned"):
+                avisos.append(_editar_escaneado(page, pymupdf.Rect(e["rect"]), texto, str(e.get("original", "")), e.get("context"),
+                                                mover, muda, e.get("maxw"), e.get("words")))
+                continue
+            b = _achar(tp.ler_blocos(page), e)
+            if b is None:
+                raise ValueError("Não encontrei esse texto na página. Clique nele de novo.")
+            avisos.append(tp.reescrever(page, b, texto, mover, muda, e.get("width"))["aviso"])
+        doc.save(saida, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_NONE)
+        return {"editadas": len(edicoes), "aviso": next((a for a in ("apertado", "reduzido") if a in avisos), "")}
     finally:
         doc.close()
 
 
-def _linhas_da_pagina(page, visiveis: bool, textpage=None) -> list[dict]:
-    """Linhas de texto da página, com formatação e caixa (no sistema de coordenadas que o usuário vê).
-    visiveis=False pega o texto invisível/OCR (camada sobre a foto escaneada)."""
-    rot = page.rotation_matrix if page.rotation else None
+def linhas(entrada: str, pagina: int, tessdata: str | None = None) -> list[dict]:
+    """Textos editáveis de uma página, no sistema de coordenadas que o usuário vê."""
+    doc = pymupdf.open(entrada)
+    try:
+        if doc.needs_pass:
+            doc.authenticate("")
+        page = doc[pagina]
+        blocos = tp.ler_blocos(page)
+        # texto cujo PDF não diz que letra é qual (copia como símbolos): só dá para ler por OCR
+        bons = [b for b in blocos if sum(map(tp.ilegivel, b.texto)) <= len(b.texto) * tp._LIXO]
+        ruins = len(bons) < len(blocos)
+        out = [_saida(b, page) for b in bons]
+        letras = sum(len(b.texto) for b in bons)
+        area = abs(page.rect)
+        foto = sum(abs(pymupdf.Rect(i["bbox"]) & page.cropbox) for i in page.get_image_info()) > area * 0.35
+        if not (ruins or letras < 50 or (foto and letras < 900)):
+            return out
+        # página (ou parte dela) em imagem: usa a camada de OCR já gravada ou lê na hora
+        ocr = _linhas_ocr(page, None)
+        if not ocr and tessdata and (foto or ruins or page.get_drawings()):
+            ocr = _ler_ocr(page, tessdata)
+        ocupado = [pymupdf.Rect(l["bbox"]) for l in out]
+        ocr = [l for l in ocr if not any(abs(pymupdf.Rect(l["bbox"]) & o) > abs(pymupdf.Rect(l["bbox"])) * 0.3 for o in ocupado)]
+        _larguras_livres(ocr, ocupado, page)
+        return out + ocr
+    finally:
+        doc.close()
+
+
+def _saida(b, page) -> dict:
+    r = tp.caixa(b)
+    if page.rotation:
+        r = r * page.rotation_matrix
+    seq = b.sequencia()
+    ref = max((l for l in b.linhas), key=lambda l: len(l.letras)).letras
+    nome = max({l.fonte for l in ref}, key=lambda f: sum(x.fonte == f for x in ref))
+    modelo = next(l for l in ref if l.fonte == nome)
+    trechos = []
+    for l in seq:
+        tipo, n, i = estilo(l.fonte, l.flags)
+        est = {"font": _css(l.fonte, l.flags), "family": tipo, "bold": n, "italic": i, "size": round(l.tam, 2), "color": "#%06x" % l.cor}
+        if trechos and all(trechos[-1][k] == v for k, v in est.items()):
+            trechos[-1]["text"] += l.c
+        else:
+            trechos.append({"text": l.c, **est})
+    tipo, n, i = estilo(modelo.fonte, modelo.flags)
+    varias = len(b.linhas) > 1
+    return {"text": b.texto, "bbox": list(r), "size": modelo.tam, "bold": n, "italic": i, "family": tipo, "font": _css(modelo.fonte, modelo.flags),
+            "color": "#%06x" % modelo.cor, "align": {"esq": "left", "dir": "right", "centro": "center", "just": "justify"}[b.alinha],
+            "multi": varias, "leading": b.entrelinha, "indent": b.linhas[0].u0 - b.linhas[1].u0 if varias else 0,
+            "maxw": (b.u1 - b.u0) if varias else _livre(b), "runs": trechos}
+
+
+def _livre(b) -> float:
+    if b.alinha == "dir":
+        return b.u1 - b.livre_esq
+    if b.alinha == "centro":
+        m = (b.u0 + b.u1) / 2
+        return 2 * min(m - b.livre_esq, b.livre_dir - m)
+    return b.livre_dir - b.u0
+
+
+def _css(nome: str, flags: int) -> str:
+    """Fonte instalada que o quadro de edição deve usar na tela."""
+    arq = parecida(sem_prefixo(nome), flags)
+    return arq[2] if arq else "Arial"
+
+
+def _ler_ocr(page, tessdata: str) -> list[dict]:
+    if page.rotation:
+        # o Tesseract precisa da página em pé: lê uma foto dela como o usuário vê
+        tmp = pymupdf.open()
+        pg = tmp.new_page(width=page.rect.width, height=page.rect.height)
+        pg.insert_image(pg.rect, pixmap=page.get_pixmap(dpi=300, alpha=False))
+        page = pg
+    return _linhas_ocr(page, page.get_textpage_ocr(flags=0, language="por+eng", dpi=300, full=True, tessdata=tessdata))
+
+
+def _linhas_ocr(page, textpage) -> list[dict]:
     out = []
-    for b in page.get_text("dict", textpage=textpage)["blocks"]:
+    for b in page.get_text("rawdict", textpage=textpage)["blocks"]:
         for l in b.get("lines", []):
-            if textpage is not None:
-                spans = [s for s in l["spans"] if s["text"].strip()]
-            elif visiveis:
-                spans = [s for s in l["spans"] if s["text"].strip() and s.get("alpha", 255) > 0]
-            else:
-                spans = [s for s in l["spans"] if s["text"].strip() and s.get("alpha", 255) == 0]
-            for grupo in _colunas(spans):
-                out.append(_linha(grupo, rot))
+            spans = []
+            for s in l["spans"]:
+                if textpage is None and s.get("alpha", 255) != 0:
+                    continue
+                # um trecho por palavra, já nas coordenadas que o usuário vê
+                for vazio, cs in itertools.groupby(s["chars"], key=lambda c: c["c"].isspace()):
+                    cs = list(cs)
+                    if vazio:
+                        continue
+                    r = pymupdf.Rect(cs[0]["bbox"])
+                    for c in cs[1:]:
+                        r |= pymupdf.Rect(c["bbox"])
+                    spans.append({**{k: s[k] for k in ("font", "flags", "size", "color")}, "text": "".join(c["c"] for c in cs),
+                                  "bbox": tuple(r * page.rotation_matrix if page.rotation else r)})
+            out.extend(_linha(g) for g in _colunas(spans))
     return out
+
+
+def _larguras_livres(ocr: list, ocupado: list, page):
+    """Até onde cada linha do OCR pode crescer sem encostar na da direita."""
+    caixas = [pymupdf.Rect(l["bbox"]) for l in ocr] + ocupado
+    for l in ocr:
+        r = pymupdf.Rect(l["bbox"])
+        lim = page.rect.x1 - 15
+        for o in caixas:
+            if o.x0 >= r.x1 - 1 and min(o.y1, r.y1) - max(o.y0, r.y0) > r.height * 0.3:
+                lim = min(lim, o.x0 - r.height * 0.3)
+        l["maxw"] = max(lim - r.x0, r.width)
 
 
 def _colunas(spans: list) -> list[list]:
     """Separa trechos da mesma linha que estão longe um do outro (colunas de tabela,
     "Nome: ...      Data: ..."), para cada pedaço ser editado sozinho."""
+    if not spans:
+        return []
     spans = sorted(spans, key=lambda s: s["bbox"][0])
     grupos = [[spans[0]]]
     for s in spans[1:]:
@@ -294,22 +389,20 @@ def _colunas(spans: list) -> list[list]:
     return grupos
 
 
-def _linha(spans: list, rot) -> dict:
+def _linha(spans: list) -> dict:
     ref = max(spans, key=lambda s: len(s["text"]))
-    fam, negrito, italico = _estilo(ref)
+    fam, negrito, italico = estilo(ref["font"], ref["flags"])
     r = pymupdf.Rect(spans[0]["bbox"])
     for s in spans[1:]:
         r |= pymupdf.Rect(s["bbox"])
-    if rot is not None:
-        r = r * rot
-    texto = ""
-    for i, s in enumerate(spans):
-        t = s["text"]
-        if i and not texto.endswith(" ") and not t.startswith(" "):
-            # só põe espaço se houver um vão visível entre os trechos
-            if s["bbox"][0] - spans[i - 1]["bbox"][2] > s["size"] * 0.15:
-                t = " " + t
-        texto += t
-    return {"text": texto.strip(), "bbox": [r.x0, r.y0, r.x1, r.y1],
+    # pedaços da mesma palavra (o OCR às vezes corta) voltam a ficar juntos
+    palavras = []
+    for s in spans:
+        if palavras and s["bbox"][0] - palavras[-1][2] <= s["size"] * 0.1:
+            palavras[-1] = [palavras[-1][0] + s["text"], palavras[-1][1], s["bbox"][2]]
+        else:
+            palavras.append([s["text"], s["bbox"][0], s["bbox"][2]])
+    return {"text": " ".join(p[0] for p in palavras), "words": palavras, "bbox": [r.x0, r.y0, r.x1, r.y1],
             "size": ref["size"], "bold": negrito, "italic": italico, "family": fam,
-            "color": "#%06x" % ref["color"]}
+            "font": {"serif": "Times New Roman", "mono": "Courier New"}.get(fam, "Arial"), "color": "#%06x" % ref["color"], "scanned": True,
+            "align": "left", "multi": False, "leading": ref["size"] * 1.2, "indent": 0}

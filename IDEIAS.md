@@ -3,7 +3,7 @@
 Lista de pedidos para juntar várias melhorias numa atualização só.
 Quando uma ideia entra numa versão publicada, ela passa para "Já lançado".
 
-## Para a próxima versão (1.0.14)
+## Para a próxima versão (1.0.15)
 
 _(nada ainda)_
 
@@ -12,6 +12,14 @@ _(nada ainda)_
 _(nada ainda)_
 
 ## Já lançado
+
+### 1.0.14
+Edição de texto refeita (10/12/2026):
+- **Fonte original:** o texto é reescrito com a própria fonte do PDF (`compressor/fontes.py`); letra que falta nela vem da mesma fonte no Windows ou da mais parecida. Cada letra mantém negrito, cor e tamanho do trecho de onde veio.
+- **Parágrafos e espaço:** o bloco editado pode ser um parágrafo inteiro, que quebra linha sozinho (`compressor/texto_pdf.py`), respeitando colunas, bordas de tabela e o texto vizinho; sem espaço, a letra diminui um pouco e o app avisa.
+- **Tela de edição:** quadro com a fonte e as cores reais, barrinha (fonte, tamanho, negrito, itálico, cor, apagar), alça para mover e alça de largura.
+- **PDFs que não editavam:** o motor antigo dava erro em vários PDFs ("list index out of range"); página escaneada com algum texto de verdade (carimbo de assinatura) agora também é lida por OCR. No escaneado, só a palavra alterada é reescrita.
+- **Motor:** avisos do MuPDF não saem mais pelo canal de respostas ao app.
 
 ### 1.0.13
 Correção urgente (07/12/2026):

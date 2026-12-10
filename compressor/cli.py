@@ -10,6 +10,7 @@ Durante o trabalho imprime linhas "PROGRESSO <feitas> <total>".
 No fim imprime uma linha JSON com o resultado, ou {"erro": "..."} com código de saída 1.
 """
 import json
+import os
 import sys
 
 NIVEL = {"leve": "Leve", "media": "Média", "forte": "Forte"}
@@ -37,6 +38,11 @@ def servir() -> int:
     """Modo servidor: uma requisição JSON por linha no stdin, uma resposta JSON por linha no stdout.
     Fica aberto enquanto o usuário edita (evita os ~3 s de abertura a cada edição)."""
     sys.stdin.reconfigure(encoding="utf-8")
+    # o stdout é só das respostas: avisos do MuPDF sobre PDFs com defeito saíam por ele e quebravam a conversa com o app
+    canal = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
+    nulo = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nulo, 1)
+    os.dup2(nulo, 2)
     for linha in sys.stdin:
         if not linha.strip():
             continue
@@ -57,7 +63,7 @@ def servir() -> int:
                 r = {"erro": f"Comando desconhecido: {cmd}"}
         except Exception as e:  # noqa: BLE001
             r = {"erro": str(e) or e.__class__.__name__}
-        print(json.dumps(r, ensure_ascii=False), flush=True)
+        print(json.dumps(r, ensure_ascii=False), file=canal, flush=True)
     return 0
 
 

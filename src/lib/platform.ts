@@ -250,8 +250,28 @@ export async function openPath(path: string) {
 }
 
 // ---------- edição do texto original (motor em modo servidor) ----------
-export type TextLine = { text: string; bbox: [number, number, number, number]; size: number; bold: boolean; italic: boolean; family: "sans" | "serif" | "mono"; color: string; scanned?: boolean };
-export type TextEdit = { page: number; rect: [number, number, number, number]; text: string; scanned?: boolean; original?: string; context?: { rect: [number, number, number, number]; text: string }[] };
+type Box = [number, number, number, number];
+export type TextStyle = { font?: string; size?: number; bold?: boolean; italic?: boolean; color?: string };
+type TextLook = { text: string; size: number; bold: boolean; italic: boolean; family: "sans" | "serif" | "mono"; font?: string; color: string };
+/** Um texto editável: linha solta, célula de tabela ou parágrafo inteiro (`multi`). Medidas em pontos do PDF. */
+export type TextLine = TextLook & {
+  bbox: Box;
+  align: "left" | "right" | "center" | "justify";
+  multi: boolean;
+  leading: number;
+  indent: number;
+  /** largura livre até o próximo texto, borda ou margem */
+  maxw: number;
+  /** trechos com formatação própria */
+  runs?: TextLook[];
+  scanned?: boolean;
+  /** palavras do OCR: [texto, início, fim] */
+  words?: [string, number, number][];
+};
+export type TextEdit = {
+  page: number; rect: Box; text: string; original: string; move?: [number, number]; width?: number; style?: TextStyle;
+  scanned?: boolean; maxw?: number; words?: TextLine["words"]; context?: { rect: Box; text: string }[];
+};
 
 export async function engineWarmup() {
   const { invoke } = await tauri();
@@ -267,7 +287,9 @@ export async function decryptPdf(bytes: Uint8Array): Promise<Uint8Array> {
   const { invoke } = await tauri();
   return new Uint8Array(await invoke<ArrayBuffer>("decrypt_pdf", bytes));
 }
-export async function editTextNative(bytes: Uint8Array, edits: TextEdit[]): Promise<Uint8Array> {
+/** `fit`: 1 = a letra diminuiu para caber; 2 = não havia espaço livre e o texto pode ter encostado em outro. */
+export async function editTextNative(bytes: Uint8Array, edits: TextEdit[]): Promise<{ bytes: Uint8Array; fit: number }> {
   const { invoke } = await tauri();
-  return new Uint8Array(await invoke<ArrayBuffer>("edit_text", bytes, { headers: { edits: encodeURIComponent(JSON.stringify(edits)) } }));
+  const buf = new Uint8Array(await invoke<ArrayBuffer>("edit_text", bytes, { headers: { edits: encodeURIComponent(JSON.stringify(edits)) } }));
+  return { fit: buf[0], bytes: buf.slice(1) };
 }

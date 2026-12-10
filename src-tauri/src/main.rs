@@ -376,7 +376,8 @@ async fn text_lines(app: tauri::AppHandle, request: Request<'_>) -> Result<serde
 }
 
 /// Aplica edições de texto. Corpo: PDF. Cabeçalho `edits`: JSON url-encoded
-/// `[{page, rect:[x0,y0,x1,y1], text, size?, bold?}]`. Resposta: PDF editado.
+/// `[{page, rect:[x0,y0,x1,y1], original, text, move?, width?, style?}]`.
+/// Resposta: 1 byte (0 normal, 1 a letra diminuiu para caber, 2 não havia espaço) + PDF editado.
 #[tauri::command]
 async fn edit_text(request: Request<'_>) -> Result<Response, String> {
     let raw = request.headers().get("edits").and_then(|v| v.to_str().ok()).ok_or("Edições ausentes")?;
@@ -390,9 +391,18 @@ async fn edit_text(request: Request<'_>) -> Result<Response, String> {
         std::fs::write(&input, &bytes).map_err(|e| e.to_string())?;
         let r = engine_request(&serde_json::json!({ "cmd": "edit", "in": input, "out": output, "edits": edits }));
         let _ = std::fs::remove_file(&input);
-        let pdf = r.and_then(|_| std::fs::read(&output).map_err(|e| e.to_string()));
+        let res = r.and_then(|v| {
+            let fit = match v.get("aviso").and_then(|a| a.as_str()) {
+                Some("reduzido") => 1u8,
+                Some("apertado") => 2,
+                _ => 0,
+            };
+            let mut out = vec![fit];
+            out.extend(std::fs::read(&output).map_err(|e| e.to_string())?);
+            Ok(out)
+        });
         let _ = std::fs::remove_file(&output);
-        pdf.map(Response::new)
+        res.map(Response::new)
     })
     .await
     .map_err(|e| e.to_string())?

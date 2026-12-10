@@ -1,3 +1,4 @@
-• Corrigido: em alguns computadores o Auris PDF parava de abrir (nem o programa, nem os PDFs) até reiniciar o Windows.
-• Se o Auris PDF travar, ao abrir outro PDF ele pergunta se você quer fechar e abrir de novo, sem precisar reiniciar o computador.
-• Abrir e salvar PDFs em pastas de rede lentas não congela mais a janela.
+• Edição de texto refeita: o texto editado continua com a mesma fonte, cor e negrito do PDF original.
+• Parágrafos inteiros são editados de uma vez e quebram linha sozinhos, sem ficar por cima de outros textos.
+• Nova barrinha ao editar: fonte, tamanho, negrito, itálico, cor e apagar. Dá para arrastar o texto e mudar a largura.
+• PDFs que não deixavam editar o texto agora funcionam, inclusive escaneados com carimbo de assinatura.
