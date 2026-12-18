@@ -7,6 +7,8 @@ import { buildPdf } from "./export";
 import { isApp, pickFiles, readPath, saveAs, writePath } from "./platform";
 import { getDoc, dropDoc } from "./docs";
 import { track } from "./telemetry";
+import { applyOrganize } from "./pages";
+import { hasSignatures } from "./incremental";
 
 const st = () => useStore.getState();
 
@@ -179,6 +181,31 @@ export async function saveTab(as = false) {
     st().patchTab(t.id, { dirty: false, objects: keepSig });
     if (isApp) rememberRecent(path);
     st().toast(isApp ? `Salvo em ${name}` : "Download iniciado");
+  });
+}
+
+/**
+ * Muda uma página de lugar (arrastar a miniatura). `to` é a posição de inserção na ordem atual (0..n).
+ * Os objetos ainda não gravados (imagens, textos, carimbos) acompanham a página; Ctrl+Z desfaz.
+ */
+export async function movePage(from: number, to: number) {
+  const t = getActiveTab();
+  if (!t) return;
+  const order = Array.from({ length: t.pageCount }, (_, i) => i);
+  const [moved] = order.splice(from, 1);
+  order.splice(to > from ? to - 1 : to, 0, moved);
+  if (order.every((v, i) => v === i)) return;
+  if (hasSignatures(t.bytes) && !confirm("Este PDF tem assinatura digital. Mudar a ordem das páginas invalida as assinaturas. Continuar?")) return;
+  track("mover_pagina");
+  await runTask("Movendo página…", async () => {
+    if (t.formDirty) await flatten(); // formulários preenchidos precisam ir para os bytes antes
+    const cur = getActiveTab();
+    if (!cur) return;
+    const bytes = await applyOrganize(cur.bytes, order.map((index) => ({ kind: "page" as const, index, rot: 0, key: String(index) })), new Map());
+    const pos = new Map(order.map((old, i) => [old, i]));
+    const objects = cur.objects.map((o) => ({ ...o, page: pos.get(o.page) ?? o.page }));
+    st().replaceBytes(cur.id, bytes, { record: true });
+    st().patchTab(cur.id, { objects, page: (pos.get(from) ?? from) + 1 });
   });
 }
 

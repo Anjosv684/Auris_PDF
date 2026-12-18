@@ -16,6 +16,26 @@ export const viewerApi = {
   container: null as HTMLDivElement | null,
   pdf: null as PDFDoc | null,
   lastPointer: null as { page: number; x: number; y: number } | null,
+  /** página → versão do documento com que ela foi desenhada pela última vez */
+  rendered: new Map<number, number>(),
+
+  /** Chamadas no mesmo instante em que uma página termina de ser desenhada (antes da tela atualizar). */
+  renderListeners: new Set<(page: number, version: number) => void>(),
+  /** Roda `fn` assim que a página estiver desenhada com esta versão (ou depois de `ms`, se não vier). */
+  onRendered(page: number, version: number, fn: () => void, ms = 4000) {
+    let done = false;
+    const run = () => { if (!done) { done = true; this.renderListeners.delete(l); clearTimeout(t); fn(); } };
+    const l = (p: number, v: number) => { if (p === page && v >= version) run(); };
+    const t = setTimeout(run, ms);
+    if ((this.rendered.get(page) ?? -1) >= version) run();
+    else this.renderListeners.add(l);
+    return run;
+  },
+  /** Espera a página aparecer desenhada com esta versão (ou desiste em `ms`). */
+  async whenRendered(page: number, version: number, ms = 3000) {
+    const t = Date.now();
+    while ((this.rendered.get(page) ?? -1) < version && Date.now() - t < ms) await new Promise((r) => setTimeout(r, 30));
+  },
 
   pageSize(i: number) {
     const v = this.viewer?.getPageView(i)?.viewport;

@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Auris PDF — Apresentação</title>
+<style>
+  @page { size: 338.67mm 190.5mm; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", Inter, Arial, sans-serif; color: #fff; background: #031d38; }
+  .slide {
+    width: 338.67mm; height: 190.5mm; position: relative; overflow: hidden; page-break-after: always;
+    padding: 20mm 22mm;
+    background: radial-gradient(120% 90% at 85% 0%, #1b5fa8 0%, #0a3566 38%, #041f3f 75%, #031a35 100%);
+  }
+  .slide:last-child { page-break-after: auto; }
+  .brand { position: absolute; left: 22mm; bottom: 11mm; height: 6.5mm; opacity: .9; }
+  .pg { position: absolute; right: 22mm; bottom: 12mm; font-size: 10pt; color: #8fb3dc; letter-spacing: .5px; }
+  .kicker { font-size: 11pt; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: #5fd4f4; margin-bottom: 4mm; }
+  h1 { font-size: 40pt; line-height: 1.08; font-weight: 800; letter-spacing: -.5px; }
+  h2 { font-size: 28pt; line-height: 1.12; font-weight: 800; letter-spacing: -.3px; margin-bottom: 6mm; }
+  .lead { font-size: 15pt; line-height: 1.45; color: #c7dbf2; }
+  .accent { color: #5fd4f4; }
+  .shot { border-radius: 3mm; box-shadow: 0 6mm 16mm rgba(0,0,0,.45), 0 0 0 .3mm rgba(255,255,255,.12); display: block; }
+
+  /* capa */
+  .cover { display: grid; grid-template-columns: 1fr 1.15fr; gap: 14mm; align-items: center; height: 100%; }
+  .cover .logo { height: 15mm; margin-bottom: 12mm; }
+  .cover h1 { margin-bottom: 6mm; }
+  .tags { display: flex; flex-wrap: wrap; gap: 3mm; margin-top: 9mm; }
+  .tag { font-size: 10.5pt; font-weight: 600; padding: 2mm 4mm; border-radius: 10mm; background: rgba(95,212,244,.12); border: .3mm solid rgba(95,212,244,.35); color: #bfeefd; }
+
+  /* listas com ícone */
+  .two { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14mm; align-items: center; height: 100%; }
+  .feat { list-style: none; display: grid; gap: 4.2mm; margin-top: 2mm; }
+  .feat li { display: grid; grid-template-columns: 9mm 1fr; gap: 3.5mm; align-items: start; }
+  .feat b { display: block; font-size: 13pt; margin-bottom: .6mm; }
+  .feat span { font-size: 11pt; color: #b5cde8; line-height: 1.4; }
+  .ic { width: 9mm; height: 9mm; border-radius: 2.4mm; display: grid; place-items: center; background: rgba(47,128,237,.22); border: .3mm solid rgba(95,162,245,.4); }
+  .ic svg { width: 5mm; height: 5mm; stroke: #8cc8ff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* problema x solução */
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; margin-top: 4mm; }
+  .box { border-radius: 4mm; padding: 8mm 9mm; }
+  .box.bad { background: rgba(255,255,255,.04); border: .3mm solid rgba(255,255,255,.12); }
+  .box.good { background: linear-gradient(160deg, rgba(47,128,237,.28), rgba(95,212,244,.10)); border: .3mm solid rgba(95,212,244,.45); }
+  .box h3 { font-size: 15pt; margin-bottom: 5mm; }
+  .box.bad h3 { color: #ffb4a8; }
+  .box ul { list-style: none; display: grid; gap: 3.4mm; }
+  .box li { font-size: 12pt; line-height: 1.4; padding-left: 7mm; position: relative; color: #d6e5f6; }
+  .box.bad li::before { content: "✕"; position: absolute; left: 0; color: #ff8a7a; font-weight: 700; }
+  .box.good li::before { content: "✓"; position: absolute; left: 0; color: #5fe0a0; font-weight: 800; }
+
+  /* grade de recursos */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; margin-top: 2mm; }
+  .card { background: rgba(255,255,255,.05); border: .3mm solid rgba(255,255,255,.12); border-radius: 3.5mm; padding: 5.5mm 6mm; }
+  .card .ic { margin-bottom: 3.5mm; }
+  .card b { font-size: 13pt; display: block; margin-bottom: 1.5mm; }
+  .card span { font-size: 10.5pt; color: #b5cde8; line-height: 1.42; }
+
+  /* números */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; margin-top: 10mm; }
+  .stat { border-left: .8mm solid #5fd4f4; padding: 1mm 0 1mm 5mm; }
+  .stat .n { font-size: 26pt; font-weight: 800; }
+  .stat .t { font-size: 11pt; color: #b5cde8; margin-top: 1mm; line-height: 1.35; }
+
+  /* fechamento */
+  .end { height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+  .end .logo { height: 17mm; margin-bottom: 12mm; }
+  .end h1 { font-size: 36pt; margin-bottom: 5mm; }
+  .cta { margin-top: 10mm; display: inline-block; font-size: 15pt; font-weight: 700; padding: 4.5mm 11mm; border-radius: 12mm; background: linear-gradient(90deg, #2f80ed, #22b8e6); box-shadow: 0 4mm 12mm rgba(34,184,230,.35); }
+  .steps { display: flex; gap: 10mm; margin-top: 12mm; }
+  .step { font-size: 11.5pt; color: #c7dbf2; display: flex; gap: 3mm; align-items: center; }
+  .step i { font-style: normal; width: 8mm; height: 8mm; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: rgba(95,212,244,.18); color: #5fd4f4; border: .3mm solid rgba(95,212,244,.5); }
+
+  /* destaque: assinatura em lote */
+  .ba { display: grid; gap: 2.2mm; margin: 0 0 5mm; }
+  .ba-row { font-size: 11pt; line-height: 1.38; padding: 2.4mm 4mm; border-radius: 2.5mm; color: #d6e5f6; display: grid; grid-template-columns: 15mm 1fr; align-items: center; }
+  .ba-row span { font-size: 9pt; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+  .ba-row.bad { background: rgba(255,138,122,.08); border: .3mm solid rgba(255,138,122,.3); }
+  .ba-row.bad span { color: #ff9d8f; }
+  .ba-row.good { background: rgba(95,224,160,.1); border: .3mm solid rgba(95,224,160,.4); }
+  .ba-row.good span { color: #5fe0a0; }
+  .ba-row b { color: #fff; }
+  .flow { list-style: none; display: grid; gap: 2.8mm; }
+  .flow li { display: grid; grid-template-columns: 8mm 1fr; gap: 3.5mm; align-items: start; }
+  .flow i { font-style: normal; width: 8mm; height: 8mm; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: linear-gradient(135deg,#2f80ed,#22b8e6); }
+  .flow b { display: block; font-size: 12.5pt; margin-bottom: .5mm; }
+  .flow span { font-size: 10.5pt; color: #b5cde8; line-height: 1.4; }
+  .flow em { font-style: normal; color: #5fd4f4; font-weight: 600; }
+  .mock { background: #0b2c52; border-radius: 3.5mm; overflow: hidden; box-shadow: 0 6mm 16mm rgba(0,0,0,.45), 0 0 0 .3mm rgba(255,255,255,.14); font-size: 9.5pt; }
+  .mock-top { display: flex; align-items: center; gap: 1.6mm; padding: 3mm 4mm; background: linear-gradient(90deg,#0a2a50,#185fa5); }
+  .mock-top .dot { width: 2.2mm; height: 2.2mm; border-radius: 50%; background: rgba(255,255,255,.35); }
+  .mock-top b { margin-left: 3mm; font-size: 11pt; }
+  .mock-top em { margin-left: auto; font-style: normal; color: #bfe0ff; font-size: 9pt; }
+  .mock-body { display: grid; grid-template-columns: 40mm 1fr; min-height: 92mm; }
+  .mock-side { background: rgba(0,0,0,.18); padding: 4mm; display: grid; align-content: start; gap: 1.8mm; }
+  .mk-label { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .8px; color: #8fb3dc; margin-top: 2mm; }
+  .mk-opt { padding: 1.8mm 2.5mm; border-radius: 1.6mm; background: rgba(255,255,255,.06); font-size: 9pt; }
+  .mk-opt.on { background: #185fa5; }
+  .mk-cert { padding: 2mm 2.5mm; border-radius: 1.6mm; border: .3mm solid rgba(95,224,160,.45); font-size: 8.5pt; font-weight: 700; line-height: 1.35; }
+  .mk-cert small { font-weight: 400; color: #5fe0a0; }
+  .mock-list { padding: 4mm; display: grid; align-content: start; gap: 1.8mm; }
+  .file { display: grid; grid-template-columns: 9mm 1fr auto; align-items: center; gap: 2mm; padding: 2mm 2.5mm; border-radius: 1.6mm; background: rgba(255,255,255,.05); }
+  .file .pdf { font-size: 6.5pt; font-weight: 800; background: #e5484d; border-radius: 1mm; text-align: center; padding: .6mm 0; }
+  .file em { font-style: normal; font-size: 8.5pt; color: #8fb3dc; }
+  .file.ok em { color: #5fe0a0; font-weight: 700; }
+  .file.ok em::before { content: "✓ "; }
+  .file.run { background: rgba(47,128,237,.22); outline: .3mm solid rgba(95,162,245,.6); }
+  .file.run em { color: #8cc8ff; font-weight: 700; }
+  .bar { height: 2mm; border-radius: 2mm; background: rgba(255,255,255,.1); margin-top: 2.5mm; overflow: hidden; }
+  .bar div { height: 100%; background: linear-gradient(90deg,#2f80ed,#5fd4f4); }
+  .bar-t { display: flex; justify-content: space-between; font-size: 8.5pt; color: #b5cde8; }
+  .bar-t .pin { color: #5fe0a0; font-weight: 700; }
+
+  /* comparativo Adobe */
+  .cmp-wrap { display: grid; grid-template-columns: 1fr 72mm; gap: 8mm; align-items: start; }
+  .cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 10.8pt; }
+  .cmp th { font-size: 10pt; text-transform: uppercase; letter-spacing: 1px; color: #8fb3dc; padding: 0 3mm 3mm; text-align: center; font-weight: 700; }
+  .cmp th.au { color: #5fd4f4; }
+  .cmp td { padding: 3mm 3.5mm; border-top: .3mm solid rgba(255,255,255,.1); color: #d6e5f6; line-height: 1.35; vertical-align: middle; text-align: center; }
+  .cmp td:first-child { text-align: left; }
+  .cmp td b { color: #fff; }
+  .cmp td.au, .cmp th.au { background: rgba(47,128,237,.16); width: 30mm; }
+  .cmp th.au { border-radius: 2.5mm 2.5mm 0 0; padding-top: 3mm; }
+  .cmp tr:last-child td.au { border-radius: 0 0 2.5mm 2.5mm; }
+  .cmp td:last-child, .cmp th:last-child { width: 44mm; }
+  .cmp i { font-style: normal; font-weight: 800; font-size: 14pt; }
+  .cmp i.y { color: #5fe0a0; } .cmp i.n { color: #ff8a7a; }
+  .cmp .no { color: #ffb4a8; font-size: 9.8pt; } .cmp .ok { color: #c7dbf2; font-size: 9.8pt; }
+  .price { background: rgba(255,255,255,.05); border: .3mm solid rgba(255,255,255,.14); border-radius: 3.5mm; padding: 5.5mm 6mm; }
+  .price-h { font-size: 12.5pt; font-weight: 800; margin-bottom: 3.5mm; }
+  .pr { display: flex; justify-content: space-between; align-items: baseline; padding: 1.6mm 0; border-top: .3mm solid rgba(255,255,255,.1); font-size: 10.5pt; color: #c7dbf2; }
+  .pr b { font-size: 13pt; color: #fff; } .pr small { font-size: 8.5pt; font-weight: 400; color: #8fb3dc; }
+  .pr-note { font-size: 8.8pt; color: #8fb3dc; margin: .3mm 0 2mm; line-height: 1.35; }
+  .pr-big { margin-top: 3mm; padding: 3.5mm 4mm; border-radius: 2.5mm; background: rgba(255,138,122,.1); border: .3mm solid rgba(255,138,122,.35); text-align: center; display: grid; gap: .5mm; }
+  .pr-big small { font-size: 9pt; color: #ffc9c0; } .pr-big b { font-size: 22pt; color: #fff; }
+  .pr-src { font-size: 7.8pt; color: #7f9fc4; margin-top: 3mm; }
+</style>
+</head>
+<body>
+
+<!-- 1. Capa -->
+<section class="slide">
+  <div class="cover">
+    <div>
+      <img class="logo" src="../../public/brand/logo.png" alt="Auris">
+      <div class="kicker">Auris PDF</div>
+      <h1>Tudo o que você faz com PDF, <span class="accent">num só programa.</span></h1>
+      <p class="lead">Assine <b style="color:#fff">dezenas de documentos de uma vez</b> com certificado ICP-Brasil, e ainda edite, organize e comprima seus PDFs no Windows, sem enviar nada para a internet.</p>
+      <div class="tags">
+        <span class="tag">Assinatura em lote</span>
+        <span class="tag">Certificado A1 e A3</span>
+        <span class="tag">100% offline</span>
+        <span class="tag">Feito para o Windows</span>
+      </div>
+    </div>
+    <img class="shot" src="../telas/1-inicio.png" style="width:100%">
+  </div>
+</section>
+
+<!-- 2. Problema x solução -->
+<section class="slide">
+  <div class="kicker">O dia a dia com PDF</div>
+  <h2>Hoje, cada tarefa pede um site ou programa diferente</h2>
+  <div class="vs">
+    <div class="box bad">
+      <h3>Como costuma ser</h3>
+      <ul>
+        <li>Um site para juntar, outro para comprimir, outro para converter</li>
+        <li>Contratos e documentos de funcionários enviados para servidores de terceiros</li>
+        <li>Assinador do governo para uma coisa, leitor de PDF para outra</li>
+        <li>Assinar 30 documentos = digitar o PIN do token 30 vezes</li>
+        <li>Editor completo com licença cara por usuário</li>
+      </ul>
+    </div>
+    <div class="box good">
+      <h3>Com o Auris PDF</h3>
+      <ul>
+        <li>Ler, editar, assinar, juntar, dividir, comprimir e converter no mesmo lugar</li>
+        <li>Tudo roda no computador: nenhum arquivo sai da empresa</li>
+        <li>Assinatura digital ICP-Brasil dentro do próprio leitor</li>
+        <li>Vários PDFs assinados de uma vez, com o PIN pedido uma vez só</li>
+        <li>Instala em minutos e se atualiza sozinho</li>
+      </ul>
+    </div>
+  </div>
+  <img class="brand" src="../../public/brand/logo.png" alt=""><div class="pg">02</div>
+</section>
+
+<!-- 3. Assinatura em lote (destaque) -->
+<section class="slide lote" style="padding-top:15mm; padding-bottom:22mm;">
+  <div class="two" style="grid-template-columns: 1fr 1.05fr; gap: 12mm;">
+    <div>
+      <div class="kicker">Destaque · Assinatura em lote</div>
+      <h2 style="font-size:27pt; margin-bottom:5mm">30 contratos para assinar?<br><span class="accent">Um clique, um PIN.</span></h2>
+      <div class="ba">
+        <div class="ba-row bad"><span>Antes</span><p>Abrir, posicionar, assinar, digitar o PIN e salvar… <b>documento por documento</b>.</p></div>
+        <div class="ba-row good"><span>Auris</span><p>Seleciona todos, posiciona uma vez e assina o lote inteiro. <b>PIN do token uma vez só.</b></p></div>
+      </div>
+      <ol class="flow">
+        <li><i>1</i><div><b>Selecione os PDFs</b><span>No Explorer, botão direito → <em>Assinar com Auris PDF</em>, ou arraste a pasta inteira.</span></div></li>
+        <li><i>2</i><div><b>Posicione o quadro uma vez</b><span>Na prévia: arraste e ajuste. Escolha primeira, última, todas as páginas ou uma específica.</span></div></li>
+        <li><i>3</i><div><b>Assine tudo</b><span>Certificado A1 ou token A3, rubrica ou carimbo da empresa no quadro. Prontos em uma pasta.</span></div></li>
+      </ol>
+    </div>
+    <!-- maquete da tela de lote -->
+    <div class="mock">
+      <div class="mock-top"><span class="dot"></span><span class="dot"></span><span class="dot"></span><b>Assinar PDFs</b><em>30 arquivos</em></div>
+      <div class="mock-body">
+        <div class="mock-side">
+          <div class="mk-label">Assinar com</div>
+          <div class="mk-opt on">Certificado digital</div>
+          <div class="mk-cert">MARIA S. OLIVEIRA<br><small>ICP-Brasil · Token A3</small></div>
+          <div class="mk-label">Onde</div>
+          <div class="mk-opt on">Última página</div>
+          <div class="mk-label">Modelo do quadro</div>
+          <div class="mk-opt">Clássico azul ▾</div>
+        </div>
+        <div class="mock-list">
+          <div class="file ok"><span class="pdf">PDF</span>Contrato_001_Joao.pdf<em>Assinado</em></div>
+          <div class="file ok"><span class="pdf">PDF</span>Contrato_002_Ana.pdf<em>Assinado</em></div>
+          <div class="file ok"><span class="pdf">PDF</span>Contrato_003_Carlos.pdf<em>Assinado</em></div>
+          <div class="file ok"><span class="pdf">PDF</span>Aditivo_004_Pedro.pdf<em>Assinado</em></div>
+          <div class="file ok"><span class="pdf">PDF</span>Recibo_005_Lucia.pdf<em>Assinado</em></div>
+          <div class="file run"><span class="pdf">PDF</span>Contrato_006_Rafael.pdf<em>Assinando…</em></div>
+          <div class="file"><span class="pdf">PDF</span>Contrato_007_Beatriz.pdf<em>Na fila</em></div>
+          <div class="bar"><div style="width:19%"></div></div>
+          <div class="bar-t"><span>6 de 30</span><span class="pin">🔒 PIN pedido 1 vez</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <img class="brand" src="../../public/brand/logo.png" alt=""><div class="pg">03</div>
+</section>
+
+<!-- 4. Assinatura digital -->
+<section class="slide">
+  <div class="two">
+    <div>
+      <div class="kicker">Assinatura digital</div>
+      <h2>Assine com validade jurídica, em segundos</h2>
+      <ul class="feat">
+        <li><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+          <div><b>Certificado ICP-Brasil A1 ou A3</b><span>Arquivo .pfx, certificado instalado, token ou cartão. Padrão PAdES, o mesmo exigido pelos órgãos públicos.</span></div></li>
+        <li><div class="ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14.5 20c.3-2.5 1.6-4 3.5-4 2 0 3 1.5 3 4"/></svg></div>
+          <div><b>Vários assinantes no mesmo PDF</b><span>Cada nova assinatura é acrescentada sem invalidar as anteriores.</span></div></li>
+        <li><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15c1.5-3 3-3 4 0s2.5 3 4 0"/></svg></div>
+          <div><b>Quadro visível no seu estilo</b><span>10 modelos com nome, CPF/CNPJ (completo, parcial ou oculto), data e rubrica ou carimbo da empresa.</span></div></li>
+        <li><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
+          <div><b>Confere quem assinou</b><span>Painel mostra assinante, data, emissor e se o documento foi alterado. Validável no validar.iti.gov.br.</span></div></li>
+      </ul>
+    </div>
+    <img class="shot" src="../telas/3-assinatura-digital.png" style="width:100%">
+  </div>
+  <img class="brand" src="../../public/brand/logo.png" alt=""><div class="pg">04</div>
+</section>
+
+<!-- 4. Edição -->
+<section class="slide">
+  <div class="two" style="grid-template-columns: 1.25fr 1fr;">
+    <img class="shot" src="../telas/2-edicao-guias.png" style="width:100%">
+    <div>
+      <div class="kicker">Edição</div>
+      <h2>Edite o PDF como se fosse um documento comum</h2>
+      <ul class="feat">
+        <li><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></div>
+          <div><b>Altere o texto original</b><span>Clique na frase e corrija. O texto continua com a mesma fonte, cor e tamanho.</span></div></li>
+        <li><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></div>
+          <div><b>Imagens e logotipos</b><span>Cole com Ctrl+V ou arraste. Mova, redimensione, gire e remova o fundo branco.</span></div></li>
+        <li><div class="ic"><svg viewBox="0 0 24 24"><path d="M5 22h14M5 18h14v-3a2 2 0 0 0-2-2h-2l-1-4a2 2 0 1 0-4 0l-1 4H7a2 2 0 0 0-2 2z"/></svg></div>
+          <div><b>Carimbos e assinatura à mão</b><span>APROVADO, RECEBIDO, PAGO… com data. Desenhe sua rubrica uma vez e reutilize.</span></div></li>
+        <li><div class="ic"><svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg></div>
+          <div><b>Destaques, formas e formulários</b><span>Marca-texto, caixas de texto, setas, desenho livre e preenchimento de formulários do PDF.</span></div></li>
+      </ul>
+    </div>
+  </div>
+  <img class="brand" src="../../public/brand/logo.png" alt=""><div class="pg">05</div>
+</section>
+
+<!-- 5. Ferramentas -->
+<section class="slide">
+  <div class="kicker">Ferramentas</div>
+  <h2>As tarefas de todo dia, a um clique</h2>
+  <div class="grid">
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>
+      <b>Organizar páginas</b><span>Reordene arrastando, gire, exclua, duplique e insira páginas de outros PDFs.</span></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3M12 8v8M8 12h8"/></svg></div>
+      <b>Juntar e dividir</b><span>Una vários arquivos escolhendo as páginas de cada um, ou separe por intervalos.</span></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg></div>
+      <b>Comprimir</b><span>Reduza o tamanho para WhatsApp, e-mail e portais com limite. Vários de uma vez.</span></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13l2 5 2-4 2 4 2-5"/></svg></div>
+      <b>PDF para Word</b><span>Gera um .docx editável, com tabelas e imagens, inclusive de páginas escaneadas.</span></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg></div>
+      <b>Digitalizar (OCR)</b><span>Torna documentos escaneados pesquisáveis e copiáveis, sem mudar a aparência.</span></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></div>
+      <b>Impressão completa</b><span>Frente e verso, P&amp;B, intervalos de páginas e pré-visualização, em segundo plano.</span></div>
+  </div>
+  <img class="brand" src="../../public/brand/logo.png" alt=""><div class="pg">06</div>
+</section>
+
+<!-- 6. Segurança e Windows -->
+<section class="slide">
+  <div class="kicker">Segurança e praticidade</div>
+  <h2>Seus documentos não saem do computador</h2>
+  <p class="lead" style="max-width: 230mm;">O Auris PDF não depende de site nem de nuvem. Contratos, holerites, exames e documentos pessoais são abertos e processados na própria máquina, o que ajuda a cumprir a LGPD.</p>
+  <div class="grid" style="margin-top: 9mm;">
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg></div>
+      <b>Funciona sem internet</b><span>Edição, assinatura com certificado, compressão e OCR rodam offline.</span></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v7H3z"/><path d="M14 18h7M17.5 14.5v7"/></svg></div>
+      <b>Integrado ao Windows</b><span>Botão direito no Explorer: abrir, assinar, comprimir, juntar e imprimir vários arquivos.</span></div>
+    <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div>
+      <b>Sempre atualizado</b><span>Novas versões chegam sozinhas, com aviso do que mudou.</span></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="n">1 app</div><div class="t">no lugar de vários sites e programas</div></div>
+    <div class="stat"><div class="n">1 PIN</div><div class="t">para assinar um lote inteiro de documentos</div></div>
+    <div class="stat"><div class="n">0 uploads</div><div class="t">nenhum arquivo enviado a terceiros</div></div>
+  </div>
+  <img class="brand" src="../../public/brand/logo.png" alt=""><div class="pg">07</div>
+</section>
+
+<!-- 8. Comparativo com o Adobe -->
+<section class="slide" style="padding-top:15mm">
+  <div class="kicker">Comparativo</div>
+  <h2 style="margin-bottom:5mm">Auris PDF × Adobe Acrobat</h2>
+  <div class="cmp-wrap">
+    <table class="cmp">
+      <thead><tr><th></th><th class="au">Auris PDF</th><th>Adobe Acrobat</th></tr></thead>
+      <tbody>
+        <tr><td>Assinar <b>vários PDFs de uma vez</b> com certificado ICP-Brasil, digitando o PIN uma vez só</td><td class="au"><i class="y">✓</i></td><td><span class="no">Um documento por vez</span></td></tr>
+        <tr><td>Quadro da assinatura com nome e <b>CPF/CNPJ lidos do certificado</b>, em 10 modelos prontos</td><td class="au"><i class="y">✓</i></td><td><span class="no">Configuração manual</span></td></tr>
+        <tr><td>Assinar pelo <b>botão direito do Windows</b>, com vários arquivos selecionados</td><td class="au"><i class="y">✓</i></td><td><i class="n">✕</i></td></tr>
+        <tr><td>Usar <b>sem criar conta</b> e sem login em serviço online</td><td class="au"><i class="y">✓</i></td><td><span class="no">Exige conta Adobe</span></td></tr>
+        <tr><td>Editar, juntar, dividir, comprimir, OCR e PDF → Word</td><td class="au"><i class="y">✓</i></td><td><span class="ok">✓ no Pro</span></td></tr>
+        <tr><td>Suporte direto, em português, com quem desenvolve o programa</td><td class="au"><i class="y">✓</i></td><td><span class="no">Central de ajuda</span></td></tr>
+      </tbody>
+    </table>
+    <div class="price">
+      <div class="price-h">Quanto custa o Adobe hoje</div>
+      <div class="pr"><span>Acrobat Standard</span><b>R$ 47,00<small>/mês</small></b></div>
+      <div class="pr"><span>Acrobat Pro</span><b>R$ 61,79<small>/mês</small></b></div>
+      <div class="pr-note">por pessoa, no plano anual. No mensal: R$ 79,00 e R$ 95,00.</div>
+      <div class="pr"><span>Pro para equipes</span><b>R$ 125,00<small>/mês</small></b></div>
+      <div class="pr-note">por licença. Cancelar depois de 14 dias tem taxa.</div>
+      <div class="pr-big"><small>Equipe de 10 pessoas no Acrobat Pro</small><b>R$ 15.000</b><small>por ano</small></div>
+      <div class="pr-src">Preços públicos em adobe.com/br, consultados em 18/12/2026.</div>
+    </div>
+  </div>
+  <img class="brand" src="../../public/brand/logo.png" alt=""><div class="pg">08</div>
+</section>
+
+<!-- 7. Fechamento -->
+<section class="slide">
+  <div class="end">
+    <img class="logo" src="../../public/brand/logo.png" alt="Auris">
+    <h1>Experimente o Auris PDF <span class="accent">grátis</span></h1>
+    <p class="lead">Instale, use com seus próprios documentos e veja a diferença na rotina da equipe.</p>
+    <div class="steps">
+      <div class="step"><i>1</i> Instale no Windows</div>
+      <div class="step"><i>2</i> Assine seu primeiro lote com seu certificado</div>
+      <div class="step"><i>3</i> Escolha o plano para sua equipe</div>
+    </div>
+    <div class="cta">Fale com a Auris e peça seu teste</div>
+  </div>
+</section>
+
+</body>
+</html>

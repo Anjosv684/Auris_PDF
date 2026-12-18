@@ -1,14 +1,14 @@
 import { memo, useEffect, useRef, useState } from "react";
 import {
-  X, Plus, Settings, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, Info, MonitorCheck, ExternalLink, ShieldCheck, RefreshCw, RotateCw, Palette, UserRound, BarChart3,
+  X, Plus, Settings, ChevronUp, ChevronDown, CheckCircle2, AlertCircle, Info, MonitorCheck, ExternalLink, ShieldCheck, RefreshCw, RotateCw, Palette, UserRound, BarChart3, MonitorCog,
 } from "lucide-react";
 import { useStore, useActiveTab } from "../lib/store";
-import { closeTabSafe, openFiles } from "../lib/actions";
+import { closeTabSafe, openFiles, movePage } from "../lib/actions";
 import { getDoc } from "../lib/docs";
 import { renderPage } from "../lib/pdfjs";
 import { viewerApi } from "../lib/viewerApi";
 import { WindowControls } from "./WindowControls";
-import { isApp, openDefaultAppsSettings, openExternal } from "../lib/platform";
+import { isApp, openDefaultAppsSettings, openExternal, getGpuOff, setGpuOff } from "../lib/platform";
 import { verifyPdf, type SigCheck } from "../lib/sign";
 import { checkForUpdate, useUpdate } from "../lib/updater";
 import { Menu } from "./Toolbar";
@@ -27,6 +27,8 @@ export function TopBar() {
   const tabs = useStore((s) => s.tabs);
   const activeId = useStore((s) => s.activeId);
   const setActive = useStore((s) => s.setActive);
+  const [gpuOff, setGpuOffState] = useState(false);
+  useEffect(() => { getGpuOff().then(setGpuOffState); }, []);
   return (
     <div className="topbar" data-tauri-drag-region>
       <div className="brand" onClick={() => useStore.getState().set({ activeId: null })} title="Início">
@@ -52,6 +54,20 @@ export function TopBar() {
             <button onClick={() => { setPageBar(!pageBar); close(); }}>
               <RotateCw size={16} /> Barra de giro do documento <span className="k">{pageBar ? "Ligada" : "Desligada"}</span>
             </button>
+            {isApp && <button
+              title="Use se as páginas aparecem em branco ou pretas neste computador. Desliga a placa de vídeo no Auris PDF."
+              onClick={async () => {
+                close();
+                try {
+                  await setGpuOff(!gpuOff);
+                  setGpuOffState(!gpuOff);
+                  useStore.getState().toast("Feche e abra o Auris PDF para aplicar o modo de compatibilidade.", "info");
+                } catch (e) {
+                  useStore.getState().toast("Não foi possível mudar: " + ((e as Error)?.message ?? e), "err");
+                }
+              }}>
+              <MonitorCog size={16} /> Modo de compatibilidade de vídeo <span className="k">{gpuOff ? "Ligado" : "Desligado"}</span>
+            </button>}
             <hr />
             <div className="menu-label"><Palette size={16} /> Tema</div>
             <div className="theme-seg">
@@ -83,17 +99,76 @@ export function TopBar() {
 }
 
 // ---------------- miniaturas ----------------
+type PageDrag = { from: number; sy: number; started: boolean; at: number; x: number; y: number };
+
 export function Sidebar() {
   const tab = useActiveTab();
+  const ref = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<PageDrag | null>(null);
+  const dragRef = useRef<PageDrag | null>(null);
+  const scroll = useRef(0);
+  const update = (d: PageDrag | null) => { dragRef.current = d; setDrag(d); };
+
+  // posição de inserção (0..n) pela altura do ponteiro: antes ou depois do meio de cada miniatura
+  const slotAt = (y: number) => {
+    const thumbs = [...(ref.current?.querySelectorAll<HTMLElement>(".thumb") ?? [])];
+    const i = thumbs.findIndex((el) => { const r = el.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    return i < 0 ? thumbs.length : i;
+  };
+  // rolagem automática perto das bordas enquanto arrasta
+  const autoScroll = () => {
+    cancelAnimationFrame(scroll.current);
+    const tick = () => {
+      const d = dragRef.current, el = ref.current;
+      if (!d?.started || !el) return;
+      const r = el.getBoundingClientRect(), edge = 60;
+      const v = d.y < r.top + edge ? -(r.top + edge - d.y) / 4 : d.y > r.bottom - edge ? (d.y - (r.bottom - edge)) / 4 : 0;
+      if (v) { el.scrollTop += v; update({ ...d, at: slotAt(d.y) }); }
+      scroll.current = requestAnimationFrame(tick);
+    };
+    scroll.current = requestAnimationFrame(tick);
+  };
+
+  const onDown = (e: React.PointerEvent, n: number) => {
+    if (e.button !== 0) return;
+    ref.current?.setPointerCapture(e.pointerId);
+    update({ from: n - 1, sy: e.clientY, started: false, at: n - 1, x: e.clientX, y: e.clientY });
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const started = d.started || Math.abs(e.clientY - d.sy) > 6;
+    if (started && !d.started) autoScroll();
+    update({ ...d, started, x: e.clientX, y: e.clientY, at: started ? slotAt(e.clientY) : d.at });
+  };
+  const onUp = () => {
+    const d = dragRef.current;
+    update(null);
+    cancelAnimationFrame(scroll.current);
+    if (!d) return;
+    if (!d.started) viewerApi.goTo(d.from + 1); // clique simples: vai para a página
+    else if (d.at !== d.from && d.at !== d.from + 1) movePage(d.from, d.at);
+  };
+
   if (!tab?.pageCount) return <div className="sidebar" />;
+  const show = drag?.started && drag.at !== drag.from && drag.at !== drag.from + 1;
   return (
-    <div className="sidebar">
-      {Array.from({ length: tab.pageCount }, (_, i) => <Thumb key={`${tab.id}-${tab.version}-${i}`} tab={tab} n={i + 1} on={tab.page === i + 1} />)}
+    <div className={`sidebar ${drag?.started ? "sorting" : ""}`} ref={ref} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+      title={drag ? undefined : "Arraste uma página para mudar a ordem"}>
+      {Array.from({ length: tab.pageCount }, (_, i) => (
+        <Thumb key={`${tab.id}-${tab.version}-${i}`} tab={tab} n={i + 1} on={tab.page === i + 1}
+          dragging={!!drag?.started && drag.from === i}
+          mark={show ? (drag!.at === i ? "before" : drag!.at === tab.pageCount && i === tab.pageCount - 1 ? "after" : null) : null}
+          onDown={onDown} />
+      ))}
+      {drag?.started && <div className="thumb-ghost" style={{ left: drag.x + 14, top: drag.y - 12 }}>Página {drag.from + 1}</div>}
     </div>
   );
 }
 
-const Thumb = memo(function Thumb({ tab, n, on }: { tab: Tab; n: number; on: boolean }) {
+const Thumb = memo(function Thumb({ tab, n, on, dragging, mark, onDown }: {
+  tab: Tab; n: number; on: boolean; dragging: boolean; mark: "before" | "after" | null; onDown: (e: React.PointerEvent, n: number) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [ratio, setRatio] = useState(1.414);
   useEffect(() => {
@@ -117,7 +192,7 @@ const Thumb = memo(function Thumb({ tab, n, on }: { tab: Tab; n: number; on: boo
     if (on) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [on]);
   return (
-    <div className={`thumb ${on ? "on" : ""}`} onClick={() => viewerApi.goTo(n)}>
+    <div className={`thumb ${on ? "on" : ""} ${dragging ? "dragging" : ""} ${mark ? "drop-" + mark : ""}`} onPointerDown={(e) => onDown(e, n)}>
       <div className="img" ref={ref} style={{ height: 128 * ratio }} />
       <span>{n}</span>
     </div>

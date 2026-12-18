@@ -11,7 +11,7 @@ import {
 import { binaryToBytes, bytesToBinary, bytesToB64 } from "./util";
 import { hasSignatures, incrementalSave, snapshot } from "./incremental";
 import { loadForEdit, sanitize } from "./pdfcore";
-import { signWithStore, signManyWithStore } from "./platform";
+import { signWithStore, signManyWithStore, certChain } from "./platform";
 import type { CertInfo } from "./types";
 import { track } from "./telemetry";
 import { FONT_NAMES, loadMeasure, templateById, type DocMode, type FontKey } from "./sigtemplates";
@@ -158,10 +158,23 @@ export function signerFromPfx(pfx: Uint8Array, password: string): Signer {
   const chain = certs.filter((c) => c !== cert);
   const certBin = der(forge.pki.certificateToAsn1(cert));
   const chainBin = chain.map((c) => der(forge.pki.certificateToAsn1(c)));
+  // Muitos .pfx vêm só com o certificado do titular. Completa a cadeia pelo Windows (uma vez por certificado),
+  // senão o Adobe não chega à raiz ICP-Brasil. Se falhar (sem internet), assina com o que tem.
+  let fullChain: Promise<string[]> | null = null;
+  const getChain = () => (fullChain ??= (async () => {
+    try {
+      const b64 = (bin: string) => bytesToB64(binaryToBytes(bin));
+      const extra = (await certChain(b64(certBin), chainBin.map(b64))).map((x) => atob(x));
+      return [...chainBin, ...extra.filter((x) => x !== certBin && !chainBin.includes(x))];
+    } catch {
+      return chainBin;
+    }
+  })());
 
   return {
     summary: describeCert(cert, chain),
     sign: async (data) => {
+      const chainAll = await getChain();
       const digest = await sha256(data);
       const attrs = [
         seq([oid(OID.contentType), set([oid(OID.data)])]),
@@ -184,7 +197,7 @@ export function signerFromPfx(pfx: Uint8Array, password: string): Signer {
         int(1),
         set([seq([oid(OID.sha256), nul()])]),
         seq([oid(OID.data)]),
-        ctxTag(0, [certBin, ...chainBin].map((c) => asn1.fromDer(c))),
+        ctxTag(0, [certBin, ...chainAll].map((c) => asn1.fromDer(c))),
         set([signerInfo]),
       ]);
       return binaryToBytes(der(seq([oid(OID.signedData), ctxTag(0, [signedData])])));

@@ -32,6 +32,12 @@ export async function rotateImage(o: ImageObj, dir: 1 | -1) {
   st().updateObj(o.id, { src, w: o.h, h: o.w, x: cx - o.h / 2, y: cy - o.w / 2, ratio: 1 / o.ratio } as Partial<Obj>);
 }
 
+/** Tira o giro livre (alça de girar). */
+export function straightenImage(o: ImageObj) {
+  st().checkpoint();
+  st().updateObj(o.id, { rot: 0 } as Partial<Obj>);
+}
+
 export async function flipImage(o: ImageObj, axis: "h" | "v") {
   const src = await transformSrc(o.src, axis);
   st().checkpoint();

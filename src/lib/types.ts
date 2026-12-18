@@ -10,7 +10,8 @@ export type ObjBase = {
   opacity: number;
 };
 
-export type ImageObj = ObjBase & { type: "image"; src: string; ratio: number };
+/** rot: giro livre em graus, sentido horário, em torno do centro (0 ou ausente = reto) */
+export type ImageObj = ObjBase & { type: "image"; src: string; ratio: number; rot?: number };
 export type ShapeObj = ObjBase & {
   type: "rect" | "ellipse";
   stroke: string;

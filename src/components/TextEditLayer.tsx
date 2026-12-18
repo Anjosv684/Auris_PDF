@@ -3,6 +3,7 @@ import { Bold, Check, Italic, Minus, Move, Plus, Trash2, X } from "lucide-react"
 import { useActiveTab, useStore } from "../lib/store";
 import { engineWarmup, type TextLine, type TextStyle } from "../lib/platform";
 import { applyTextEdit, linesOf } from "../lib/textedit";
+import { viewerApi } from "../lib/viewerApi";
 
 const GENERIC = { sans: "Arial, Helvetica, sans-serif", serif: "\"Times New Roman\", Times, serif", mono: "\"Courier New\", Courier, monospace" };
 const FONTS = ["Arial", "Calibri", "Cambria", "Courier New", "Georgia", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];
@@ -11,8 +12,19 @@ let warmed = false;
 /** dx/dy e width em pontos do PDF; o texto digitado fica no próprio quadro (contenteditable). `at`: onde o usuário clicou. */
 type Edit = { i: number; dx: number; dy: number; width?: number; style: TextStyle; at: [number, number] };
 type Ghost = { i: number; dx: number; dy: number };
+/** Edição enviada ao motor: fica desenhada no lugar até a página nova aparecer (`html` = como ficou o quadro). */
+type Pending = { line: TextLine; dx: number; dy: number; html?: string; css?: React.CSSProperties; boxCss?: React.CSSProperties };
 
 const css = (font: string | undefined, family: TextLine["family"]) => (font ? `"${font}", ` : "") + GENERIC[family];
+/** Estilo em linha de um elemento (só as propriedades pedidas, ou todas). */
+function cssOf(el: HTMLElement, only?: string[]): React.CSSProperties {
+  const out: Record<string, string> = {};
+  for (const k of only ?? [...el.style]) {
+    const v = el.style.getPropertyValue(k);
+    if (v) out[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
+  }
+  return out as React.CSSProperties;
+}
 
 /**
  * Ferramenta "Editar texto":
@@ -24,6 +36,9 @@ export function TextEditLayer({ page, w, h }: { page: number; w: number; h: numb
   const [lines, setLines] = useState<TextLine[] | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [ghost, setGhost] = useState<Ghost | null>(null);
+  const [pend, setPend] = useState<Pending | null>(null);
+  const [stale, setStale] = useState(false);
+  const shown = useRef<{ id: string; page: number } | null>(null);
   const layer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLDivElement>(null);
@@ -39,12 +54,25 @@ export function TextEditLayer({ page, w, h }: { page: number; w: number; h: numb
   useEffect(() => {
     if (!tab || !near) return;
     let alive = true;
-    setLines(null);
+    // nova versão da mesma página (acabou de editar): continua mostrando o que havia até a leitura nova chegar
+    const same = shown.current?.id === tab.id && shown.current.page === page;
+    shown.current = { id: tab.id, page };
+    if (same) setStale(true);
+    else {
+      setLines(null);
+      setPend(null);
+    }
     setEdit(null);
     setGhost(null);
-    linesOf(tab, page).then((l) => alive && setLines(l)).catch((e) => {
+    linesOf(tab, page).then(async (l) => {
+      if (!alive) return;
+      setLines(l);
+      setStale(false);
+    }).catch((e) => {
       if (!alive) return;
       setLines([]);
+      setStale(false);
+      setPend(null);
       useStore.getState().toast("Não foi possível ler o texto da página: " + ((e as Error)?.message || String(e)), "err");
     });
     return () => { alive = false; };
@@ -92,8 +120,13 @@ export function TextEditLayer({ page, w, h }: { page: number; w: number; h: numb
     const text = (input.current?.innerText ?? line.text).replace(/ /g, " ").replace(/\s+$/, "");
     const moved = Math.abs(edit.dx) > 0.3 || Math.abs(edit.dy) > 0.3;
     const changed = text !== line.text.replace(/\s+$/, "") || moved || !!edit.width || Object.keys(edit.style).length > 0;
+    if (changed) {
+      // o quadro como está vira o texto provisório, no mesmo lugar e com a mesma formatação
+      const el = input.current, b = box.current;
+      setPend({ line, dx: edit.dx, dy: edit.dy, html: el?.innerHTML, css: el ? { ...cssOf(el), outline: "none", boxShadow: "none" } : undefined, boxCss: b ? cssOf(b, ["left", "top", "transform"]) : undefined });
+      send(line, text, { move: moved ? [edit.dx, edit.dy] : undefined, width: edit.width, style: edit.style });
+    }
     setEdit(null);
-    if (changed) applyTextEdit(tab, page, line, text, lines, { move: moved ? [edit.dx, edit.dy] : undefined, width: edit.width, style: edit.style });
     return changed;
   };
   // clicar fora aplica (pelo clique, e não pela perda de foco: mexer na barrinha ou nas alças não pode fechar a edição)
@@ -112,6 +145,18 @@ export function TextEditLayer({ page, w, h }: { page: number; w: number; h: numb
   }, [edit?.i]);
 
   if (!tab || !near) return null;
+  /** Manda ao motor; se falhar, tira o texto provisório (o aviso de erro já aparece). */
+  function send(line: TextLine, text: string, change: Parameters<typeof applyTextEdit>[5]) {
+    const version = tab!.version;
+    applyTextEdit(tab!, page, line, text, lines!, change).then((ok) => {
+      if (!ok) return setPend(null);
+      // o texto provisório sai no mesmo instante em que a página nova termina de ser desenhada (sem os dois juntos na tela)
+      viewerApi.onRendered(page, version + 1, () => {
+        layer.current?.querySelectorAll<HTMLElement>(".te-placed").forEach((e) => (e.style.display = "none"));
+        setPend(null);
+      });
+    });
+  }
   if (!lines) return <div className="te-layer"><div className="te-reading">Lendo o texto da página…</div></div>;
   const pct = (v: number, b: number) => `${(v / b) * 100}%`;
   const pt = (v: number) => `calc(var(--scale-factor, 1) * ${v}px)`;
@@ -144,7 +189,10 @@ export function TextEditLayer({ page, w, h }: { page: number; w: number; h: numb
     drag(ev, (dx, dy) => setGhost({ i, dx, dy }), (moved, dx, dy, e) => {
       setGhost(null);
       if (e.type !== "pointerup") return;
-      if (moved) applyTextEdit(tab, page, lines[i], lines[i].text.replace(/\s+$/, ""), lines, { move: [dx, dy] });
+      if (moved) {
+        setPend({ line: lines[i], dx, dy });
+        send(lines[i], lines[i].text.replace(/\s+$/, ""), { move: [dx, dy] });
+      }
       else setEdit({ i, dx: 0, dy: 0, style: {}, at: [e.clientX, e.clientY] });
     });
 
@@ -164,21 +212,30 @@ export function TextEditLayer({ page, w, h }: { page: number; w: number; h: numb
     }
   };
 
-  const hidden = edit?.i ?? ghost?.i ?? -1;
-  const gl = ghost && lines[ghost.i];
+  const hidden = edit?.i ?? ghost?.i ?? (pend ? lines.indexOf(pend.line) : -1);
+  const mv = ghost ?? (pend && pend.html === undefined ? pend : null);
+  const gl = ghost ? lines[ghost.i] : mv ? pend!.line : null;
+  const pl = pend && pend.html !== undefined ? pend.line : null;
 
   return (
-    <div ref={layer} className={`te-layer ${edit || ghost ? "te-editing" : ""}`}>
+    <div ref={layer} className={`te-layer ${edit || ghost ? "te-editing" : ""} ${stale || pend ? "te-wait" : ""}`}>
       {lines.map((l, i) => (
         <div key={i} className={`te-line ${i === hidden ? "hidden" : ""}`} style={rect(l)} title="Clique para editar • arraste para mover" onPointerDown={(e) => onLine(e, i)} />
       ))}
 
       {gl && <>
-        <div className="te-mask" style={{ ...rect(gl), background: paper(gl) }} />
-        <div className="te-ghost" style={{
-          ...rect(gl, ghost!.dx, ghost!.dy), background: paper(gl), fontSize: pt(gl.size), fontFamily: css(gl.font, gl.family), color: gl.color,
+        <div className={`te-mask ${ghost ? "" : "te-placed"}`} style={{ ...rect(gl), background: paper(gl) }} />
+        <div className={`te-ghost ${ghost ? "" : "te-placed"}`} style={{
+          ...rect(gl, mv!.dx, mv!.dy), background: paper(gl), fontSize: pt(gl.size), fontFamily: css(gl.font, gl.family), color: gl.color,
           fontWeight: gl.bold ? 700 : 400, fontStyle: gl.italic ? "italic" : "normal", lineHeight: pt(gl.leading), whiteSpace: gl.multi ? "pre-wrap" : "pre",
         }}>{gl.text}</div>
+      </>}
+
+      {pl && <>
+        <div className="te-mask te-placed" style={{ ...rect(pl), background: paper(pl) }} />
+        <div className="te-box te-placed" style={pend!.boxCss}>
+          <div className="te-input" style={pend!.css} dangerouslySetInnerHTML={{ __html: pend!.html ?? "" }} />
+        </div>
       </>}
 
       {edit && (() => {

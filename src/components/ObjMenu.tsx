@@ -5,7 +5,7 @@ import {
   Copy, Trash2, Eraser, Files,
 } from "lucide-react";
 import { useStore } from "../lib/store";
-import { rotateImage, flipImage, reorderObj, duplicateObj, onAllPages, removeImageBackground } from "../lib/objects";
+import { rotateImage, flipImage, reorderObj, duplicateObj, onAllPages, removeImageBackground, straightenImage } from "../lib/objects";
 import type { Obj } from "../lib/types";
 
 export type ObjMenuState = { id: string; x: number; y: number } | null;
@@ -53,6 +53,7 @@ export function ObjMenu({ menu, onClose }: { menu: NonNullable<ObjMenuState>; on
         <button onClick={run(() => rotateImage(img, -1))}><RotateCcw size={16} /> Girar 90° à esquerda</button>
         <button onClick={run(() => flipImage(img, "h"))}><FlipHorizontal2 size={16} /> Espelhar na horizontal</button>
         <button onClick={run(() => flipImage(img, "v"))}><FlipVertical2 size={16} /> Espelhar na vertical</button>
+        {!!img.rot && <button onClick={run(() => straightenImage(img))}><RotateCcw size={16} /> Endireitar (voltar a 0°)</button>}
         <hr />
       </>}
       <button onClick={run((x) => reorderObj(x, "front"))}><BringToFront size={16} /> Trazer para a frente</button>

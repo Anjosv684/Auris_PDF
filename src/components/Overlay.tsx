@@ -12,6 +12,8 @@ const CREATE_TOOLS = new Set(["highlight", "rect", "ellipse", "line", "arrow", "
 const STICKY = new Set(["ink", "highlight"]);
 const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 type Handle = (typeof HANDLES)[number];
+type DragMode = "move" | "rot" | Handle;
+const rotOf = (o: Obj) => (o.type === "image" ? o.rot ?? 0 : 0);
 
 type Guides = { v: number[]; h: number[] };
 
@@ -127,7 +129,7 @@ export const Overlay = memo(function Overlay({ page, w, h }: { page: number; w: 
 
   // ---------------- mover / redimensionar ----------------
   const drag = useRef<{
-    id: string; mode: "move" | Handle; sx: number; sy: number; o: Obj; started: boolean; k: number;
+    id: string; mode: DragMode; sx: number; sy: number; o: Obj; started: boolean; k: number;
   } | null>(null);
 
   const snapTargets = (self: string) => {
@@ -139,7 +141,7 @@ export const Overlay = memo(function Overlay({ page, w, h }: { page: number; w: 
     return { v, h: hh };
   };
 
-  const onObjDown = (e: React.PointerEvent, o: Obj, mode: "move" | Handle) => {
+  const onObjDown = (e: React.PointerEvent, o: Obj, mode: DragMode) => {
     if (e.button !== 0 || editing === o.id) return;
     e.stopPropagation();
     e.preventDefault();
@@ -182,24 +184,42 @@ export const Overlay = memo(function Overlay({ page, w, h }: { page: number; w: 
       else upd(o.id, { x: nx, y: ny });
       return;
     }
-    // redimensionar
-    let { x, y, w: ow, h: oh } = o;
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    if (d.mode === "rot") {
+      // ângulo do centro até o ponteiro; a alça fica acima do centro (0°)
+      let a = (Math.atan2(p.y - cy, p.x - cx) * 180) / Math.PI + 90;
+      if (e.shiftKey) a = Math.round(a / 15) * 15; // Shift: de 15 em 15
+      else {
+        const q = Math.round(a / 90) * 90; // gruda no reto/deitado
+        if (Math.abs(a - q) < 4) a = q;
+      }
+      a = ((a % 360) + 360) % 360;
+      upd(o.id, { rot: a } as Partial<Obj>);
+      return;
+    }
+    // redimensionar: as contas são feitas no "chão" do objeto (girado junto com ele)
+    const th = (rotOf(o) * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
+    const lx = dx * cos + dy * sin, ly = -dx * sin + dy * cos;
+    let x0 = 0, y0 = 0, ow = o.w, oh = o.h;
     const m = d.mode;
-    if (m.includes("e")) ow = o.w + dx;
-    if (m.includes("s")) oh = o.h + dy;
-    if (m.includes("w")) { x = o.x + dx; ow = o.w - dx; }
-    if (m.includes("n")) { y = o.y + dy; oh = o.h - dy; }
+    if (m.includes("e")) ow = o.w + lx;
+    if (m.includes("s")) oh = o.h + ly;
+    if (m.includes("w")) { x0 = lx; ow = o.w - lx; }
+    if (m.includes("n")) { y0 = ly; oh = o.h - ly; }
     const keep = (o.type === "image" || o.type === "stamp" || o.type === "sigfield") !== e.shiftKey && m.length === 2;
     if (keep) {
       const r = o.w / o.h;
       if (Math.abs(ow - o.w) / o.w > Math.abs(oh - o.h) / o.h) oh = ow / r;
       else ow = oh * r;
-      if (m.includes("w")) x = o.x + o.w - ow;
-      if (m.includes("n")) y = o.y + o.h - oh;
+      if (m.includes("w")) x0 = o.w - ow;
+      if (m.includes("n")) y0 = o.h - oh;
     }
     const min = o.type === "line" ? 0.5 : 8;
     if (ow < min || oh < min) return;
-    upd(o.id, { x, y, w: ow, h: oh });
+    // o lado oposto fica parado: desloca o centro e volta para a página
+    const sx = x0 + ow / 2 - o.w / 2, sy = y0 + oh / 2 - o.h / 2;
+    const ncx = cx + sx * cos - sy * sin, ncy = cy + sx * sin + sy * cos;
+    upd(o.id, { x: ncx - ow / 2, y: ncy - oh / 2, w: ow, h: oh });
   };
 
   const onObjUp = () => {
@@ -277,7 +297,7 @@ type ObjProps = {
   sel: boolean;
   editing: boolean;
   style: React.CSSProperties;
-  onDown: (e: React.PointerEvent, o: Obj, m: "move" | Handle) => void;
+  onDown: (e: React.PointerEvent, o: Obj, m: DragMode) => void;
   onMove: (e: React.PointerEvent) => void;
   onUp: () => void;
   onEdit: () => void;
@@ -288,7 +308,7 @@ type ObjProps = {
 const ObjView = memo(function ObjView({ o, sel, editing, style, onDown, onMove, onUp, onEdit, onEditEnd, onMenu }: ObjProps) {
   const sf = "var(--scale-factor, 1)";
   const common = {
-    style: { ...style, opacity: o.opacity },
+    style: { ...style, opacity: o.opacity, ...(rotOf(o) ? { transform: `rotate(${rotOf(o)}deg)` } : {}) },
     onPointerDown: (e: React.PointerEvent) => onDown(e, o, "move"),
     onPointerMove: onMove,
     onPointerUp: onUp,
@@ -300,6 +320,9 @@ const ObjView = memo(function ObjView({ o, sel, editing, style, onDown, onMove, 
       {(o.type === "line" ? (["nw", "se", "ne", "sw"] as Handle[]).filter((x) => (o.dir === 0 ? x === "nw" || x === "se" : x === "ne" || x === "sw")) : HANDLES).map((hd) => (
         <div key={hd} className={`h ${hd}`} onPointerDown={(e) => onDown(e, o, hd)} onPointerMove={onMove} onPointerUp={onUp} />
       ))}
+      {o.type === "image" && (
+        <div className="h rot" title="Arraste para girar (Shift: de 15 em 15°)" onPointerDown={(e) => onDown(e, o, "rot")} onPointerMove={onMove} onPointerUp={onUp} />
+      )}
     </>
   );
   const cls = `obj ${sel ? "sel" : ""}`;

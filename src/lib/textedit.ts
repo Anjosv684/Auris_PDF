@@ -22,12 +22,14 @@ export function linesOf(t: Tab, page: number): Promise<TextLine[]> {
 
 type Change = { move?: [number, number]; width?: number; style?: TextStyle };
 
-/** `move`: deslocamento [dx, dy] em pontos do PDF; `width`: largura escolhida; `style`: só o que foi trocado na barrinha. */
-export async function applyTextEdit(t: Tab, page: number, line: TextLine, text: string, pageLines: TextLine[], change: Change = {}) {
+/**
+ * `move`: deslocamento [dx, dy] em pontos do PDF; `width`: largura escolhida; `style`: só o que foi trocado na barrinha.
+ * Sem tela de espera: quem chama mostra o texto novo no lugar enquanto o motor grava. Devolve se deu certo.
+ */
+export async function applyTextEdit(t: Tab, page: number, line: TextLine, text: string, pageLines: TextLine[], change: Change = {}): Promise<boolean> {
   const onlyMove = !!change.move && text === line.text.replace(/\s+$/, "") && !change.width && !Object.keys(change.style ?? {}).length;
   track(onlyMove ? "mover_texto" : "editar_texto", { escaneado: !!line.scanned });
   const st = useStore.getState();
-  st.set({ busy: onlyMove ? "Movendo o texto…" : "Aplicando a edição…" });
   try {
     // formulários preenchidos entram no PDF antes; anotações continuam como objetos
     const base = t.formDirty ? await buildPdf({ ...t, objects: [] }) : t.bytes;
@@ -43,9 +45,9 @@ export async function applyTextEdit(t: Tab, page: number, line: TextLine, text: 
     useStore.getState().replaceBytes(t.id, out.bytes, { record: true, keepObjects: true });
     if (out.fit === 1) st.toast("O texto não cabia no espaço, então a letra diminuiu um pouco.", "info");
     if (out.fit === 2) st.toast("Não havia espaço livre para tudo isso. Confira se encostou em outro texto: dá para arrastar ou diminuir a letra.", "info");
+    return true;
   } catch (e) {
     st.toast((e as Error).message || String(e), "err");
-  } finally {
-    useStore.getState().set({ busy: null });
+    return false;
   }
 }

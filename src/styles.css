@@ -165,6 +165,9 @@ button { cursor: pointer; }
 
 .viewer-wrap { flex: 1; position: relative; min-width: 0; background: var(--viewer-bg); background-image: radial-gradient(circle at 50% 0, var(--viewer-glow) 0, var(--viewer-bg) 60%); }
 .viewer-container { position: absolute; inset: 0; overflow: auto; }
+/* "foto" da tela durante a troca para a nova versão do documento (sem piscar) */
+.viewer-freeze { position: absolute; z-index: 40; overflow: hidden; background: inherit; pointer-events: auto; }
+.viewer-freeze .te-reading { display: none; }
 .viewer-container.hand { cursor: grab; }
 .viewer-container.hand.dragging { cursor: grabbing; }
 /* o body bloqueia seleção (botões/ícones); o texto do PDF precisa poder ser selecionado e copiado */
@@ -457,6 +460,11 @@ svg.lucide { stroke-width: 1.75; flex: none; }
 .te-line:hover { background: rgba(47,128,237,.10); box-shadow: 0 0 0 1.5px var(--blue-2); cursor: text; }
 .te-line:active { cursor: grabbing; }
 .te-line.hidden { opacity: 0; }
+/* gravando a edição: o texto provisório fica no lugar e nada mais é clicável até a página nova chegar */
+.te-layer.te-wait .te-line { pointer-events: none; }
+.te-placed { pointer-events: none; }
+.te-ghost.te-placed { box-shadow: none; opacity: 1; } .te-mask.te-placed { outline: none; }
+.te-box.te-placed .te-input { outline: none; }
 .te-layer.te-editing .te-line:not(.hidden) { opacity: .35; }
 .te-layer.te-editing .te-line:hover { background: none; box-shadow: none; }
 .te-mask { position: absolute; pointer-events: none; outline: 1px dashed rgba(47,128,237,.45); outline-offset: 1px; }
@@ -698,3 +706,24 @@ html { color-scheme: dark; }
 .win-ctrls button:hover { background: var(--glass-2); opacity: 1; }
 .win-ctrls button.close:hover { background: #e81123; color: #fff; }
 .win-ctrls button.close:active { background: #c50f1f; }
+
+/* alça de girar imagem: bolinha acima do centro, ligada por uma hastezinha */
+.obj .h.rot { left: 50%; top: -26px; width: 14px; height: 14px; border-radius: 50%; cursor: grab; }
+.obj .h.rot:active { cursor: grabbing; }
+.obj .h.rot::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1.5px; height: 12px; background: var(--blue-2); transform: translateX(-50%); }
+
+/* arrastar miniaturas para mudar a ordem das páginas */
+.sidebar { position: relative; user-select: none; }
+.sidebar.sorting, .sidebar.sorting .thumb { cursor: grabbing; }
+.thumb { position: relative; touch-action: none; }
+.thumb.dragging { opacity: .35; }
+.thumb.drop-before::before, .thumb.drop-after::after {
+  content: ""; position: absolute; left: 50%; width: 140px; height: 3px; margin-left: -70px; border-radius: 3px;
+  background: var(--blue-2); box-shadow: 0 0 0 3px rgba(47,128,237,.25);
+}
+.thumb.drop-before::before { top: -8px; }
+.thumb.drop-after::after { bottom: -8px; }
+.thumb-ghost {
+  position: fixed; z-index: 1000; pointer-events: none; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  background: var(--blue-2); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.35);
+}

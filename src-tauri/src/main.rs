@@ -634,12 +634,17 @@ try {
   if (-not $cert) { throw 'Certificado não encontrado. Verifique se o token está conectado.' }
   $signer = New-Object System.Security.Cryptography.Pkcs.CmsSigner -ArgumentList $cert
   $signer.DigestAlgorithm = New-Object System.Security.Cryptography.Oid -ArgumentList '2.16.840.1.101.3.4.2.1'
+  # Cadeia completa (AC intermediárias) dentro da assinatura, mesmo quando a raiz ICP-Brasil não está
+  # instalada no Windows: sem isso o Adobe não liga o certificado à raiz e diz que não é válida
+  # (o validador do ITI baixa as intermediárias sozinho, por isso lá passava).
   $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
   $chain.ChainPolicy.RevocationMode = 'NoCheck'
-  if ($chain.Build($cert)) {
-    $signer.IncludeOption = [System.Security.Cryptography.X509Certificates.X509IncludeOption]::ExcludeRoot
-  } else {
-    $signer.IncludeOption = [System.Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
+  $chain.ChainPolicy.VerificationFlags = 'AllowUnknownCertificateAuthority'
+  [void]$chain.Build($cert)
+  $signer.IncludeOption = [System.Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
+  foreach ($el in $chain.ChainElements) {
+    $c = $el.Certificate
+    if ($c.Thumbprint -ne $cert.Thumbprint -and $c.Subject -ne $c.Issuer) { [void]$signer.Certificates.Add($c) }
   }
   if ($env:AURIS_ESS) {
     $ess = [Convert]::FromBase64String($env:AURIS_ESS)
@@ -662,6 +667,44 @@ try {
   exit 1
 }
 "#;
+
+/// Monta a cadeia de um certificado (A1 em .pfx) pelo Windows, que baixa as AC intermediárias
+/// pelo endereço gravado no próprio certificado (AIA) quando o .pfx não as traz.
+#[cfg(windows)]
+const CHAIN_PS: &str = r#"
+$ErrorActionPreference = 'Stop'
+$X = 'System.Security.Cryptography.X509Certificates.X509Certificate2'
+$cert = New-Object $X -ArgumentList @(,[Convert]::FromBase64String($env:AURIS_CERT))
+$chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+$chain.ChainPolicy.RevocationMode = 'NoCheck'
+$chain.ChainPolicy.VerificationFlags = 'AllowUnknownCertificateAuthority'
+$chain.ChainPolicy.UrlRetrievalTimeout = [TimeSpan]::FromSeconds(8)
+foreach ($b in ($env:AURIS_EXTRA -split '\|')) {
+  if ($b) { [void]$chain.ChainPolicy.ExtraStore.Add((New-Object $X -ArgumentList @(,[Convert]::FromBase64String($b)))) }
+}
+[void]$chain.Build($cert)
+foreach ($el in $chain.ChainElements) {
+  $c = $el.Certificate
+  if ($c.Thumbprint -ne $cert.Thumbprint -and $c.Subject -ne $c.Issuer) { [Console]::Out.WriteLine([Convert]::ToBase64String($c.RawData)) }
+}
+"#;
+
+#[tauri::command]
+async fn cert_chain(der: String, extra: Vec<String>) -> Result<Vec<String>, String> {
+    #[cfg(windows)]
+    {
+        let envs = [("AURIS_CERT", der), ("AURIS_EXTRA", extra.join("|"))];
+        let out = tauri::async_runtime::spawn_blocking(move || powershell(CHAIN_PS, &envs))
+            .await
+            .map_err(|e| e.to_string())??;
+        Ok(out.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (der, extra);
+        Ok(vec![])
+    }
+}
 
 #[derive(Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -744,10 +787,44 @@ async fn sign_many(thumbprint: String, items: Vec<String>, ess_attr: String) -> 
     }
 }
 
+// ------------------------------------------------------------------ compatibilidade de vídeo
+/// Arquivo-marca em %LOCALAPPDATA%\<identificador>: presente = WebView2 sem placa de vídeo.
+/// Resolve páginas em branco/pretas em PCs com driver de vídeo velho ou pouca memória.
+fn gpu_flag(identifier: &str) -> Option<std::path::PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join(identifier).join("gpu-off"))
+}
+
+#[tauri::command]
+fn get_gpu_off(app: tauri::AppHandle) -> bool {
+    gpu_flag(&app.config().identifier).is_some_and(|p| p.exists())
+}
+
+#[tauri::command]
+fn set_gpu_off(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    let p = gpu_flag(&app.config().identifier).ok_or("Pasta de dados do usuário não encontrada.")?;
+    if on {
+        if let Some(dir) = p.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&p, b"1").map_err(|e| e.to_string())
+    } else if p.exists() {
+        std::fs::remove_file(&p).map_err(|e| e.to_string())
+    } else {
+        Ok(())
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().to_string());
     let context = tauri::generate_context!();
+    // tem que valer antes do WebView2 nascer; repete os padrões do Tauri, que a variável substitui
+    if gpu_flag(&context.config().identifier).is_some_and(|p| p.exists()) {
+        std::env::set_var(
+            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+            "--disable-gpu --disable-gpu-compositing --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+        );
+    }
     resgate::antes_de_abrir(&args, &context.config().identifier);
     let initial = parse_args(&args, cwd.as_deref()).into_iter().collect::<Vec<_>>();
 
@@ -809,7 +886,10 @@ fn main() {
             cancel_print,
             list_certificates,
             sign_with_certificate,
-            sign_many_with_certificate
+            sign_many_with_certificate,
+            cert_chain,
+            get_gpu_off,
+            set_gpu_off
         ])
         .run(context)
         .expect("erro ao iniciar o Auris PDF");

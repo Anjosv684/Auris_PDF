@@ -144,6 +144,27 @@ export async function signManyWithStore(thumbprint: string, data: Uint8Array[], 
   return out.map(b64ToBytes);
 }
 
+/**
+ * AC intermediárias do certificado (base64 DER), montadas pelo Windows. Sem elas dentro da assinatura,
+ * o Adobe não chega à raiz ICP-Brasil e marca a assinatura como não válida.
+ */
+export async function certChain(derB64: string, extraB64: string[]): Promise<string[]> {
+  if (!isApp) return [];
+  const { invoke } = await tauri();
+  return invoke<string[]>("cert_chain", { der: derB64, extra: extraB64 });
+}
+
+/** Modo de compatibilidade de vídeo (desliga a placa de vídeo no WebView2). Vale na próxima abertura. */
+export async function getGpuOff(): Promise<boolean> {
+  if (!isApp) return false;
+  const { invoke } = await tauri();
+  return invoke<boolean>("get_gpu_off").catch(() => false);
+}
+export async function setGpuOff(on: boolean) {
+  const { invoke } = await tauri();
+  await invoke("set_gpu_off", { on });
+}
+
 export async function openExternal(url: string) {
   if (isApp) {
     const { invoke } = await tauri();

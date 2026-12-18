@@ -43,7 +43,20 @@ export async function bakeObjects(doc: PDFDocument, objects: Obj[], pdf: PDFDoc)
           img = mime === "image/jpeg" ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
           images.set(o.src, img);
         }
-        page.drawImage(img, { ...bl, width: o.w, height: o.h, rotate: rot, opacity });
+        if (!o.rot) {
+          page.drawImage(img, { ...bl, width: o.w, height: o.h, rotate: rot, opacity });
+          break;
+        }
+        // giro livre: o pdf-lib gira em torno do canto inferior esquerdo, então acha o canto
+        // que deixa o centro da imagem no mesmo lugar da tela. Horário na tela = anti-horário negativo no PDF.
+        const c = pt(o.x + o.w / 2, o.y + o.h / 2);
+        const phi = vp.rotation - o.rot;
+        const r = (phi * Math.PI) / 180;
+        page.drawImage(img, {
+          x: c.x - ((o.w / 2) * Math.cos(r) - (o.h / 2) * Math.sin(r)),
+          y: c.y - ((o.w / 2) * Math.sin(r) + (o.h / 2) * Math.cos(r)),
+          width: o.w, height: o.h, rotate: degrees(phi), opacity,
+        });
         break;
       }
       case "highlight":
