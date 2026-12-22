@@ -1,4 +1,5 @@
-• Edição de texto refeita: o texto editado continua com a mesma fonte, cor e negrito do PDF original.
-• Parágrafos inteiros são editados de uma vez e quebram linha sozinhos, sem ficar por cima de outros textos.
-• Nova barrinha ao editar: fonte, tamanho, negrito, itálico, cor e apagar. Dá para arrastar o texto e mudar a largura.
-• PDFs que não deixavam editar o texto agora funcionam, inclusive escaneados com carimbo de assinatura.
+• Imagem colada agora gira em qualquer ângulo: arraste a bolinha acima dela (Shift gira de 15 em 15 graus).
+• Organize as páginas arrastando as miniaturas na barra lateral.
+• Assinaturas com certificado ICP-Brasil levam a cadeia completa de certificados, para o Adobe reconhecer a assinatura.
+• PDFs escaneados que apareciam com a página preta ou em branco em alguns computadores foram corrigidos.
+• Novo "Modo de compatibilidade de vídeo" em Configurações, para computadores com problema na placa de vídeo.

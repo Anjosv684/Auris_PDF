@@ -3,7 +3,7 @@
 Lista de pedidos para juntar várias melhorias numa atualização só.
 Quando uma ideia entra numa versão publicada, ela passa para "Já lançado".
 
-## Para a próxima versão (1.0.15)
+## Para a próxima versão (1.0.16)
 
 _(nada ainda)_
 
@@ -12,6 +12,14 @@ _(nada ainda)_
 _(nada ainda)_
 
 ## Já lançado
+
+### 1.0.15
+Imagem, páginas, Adobe e vídeo (22/12/2026):
+- **Girar imagem colada:** alça redonda acima da imagem; o ângulo fica em `ImageObj.rot` e vai para o PDF ao salvar (`export.ts`). Menu "Endireitar" volta a 0°.
+- **Arrastar miniaturas:** muda a ordem das páginas pela barra lateral (`movePage` em `actions.ts`), com desfazer.
+- **Assinatura no Adobe:** a assinatura leva os certificados intermediários da cadeia ICP-Brasil (`cert_chain` em `main.rs`); o Adobe não os busca sozinho.
+- **Página preta/branca:** o pdf.js não usa mais bitmap da placa de vídeo para imagens (`isOffscreenCanvasSupported: false`) e as miniaturas desenham na CPU. Canvas menor em PC com pouca memória.
+- **Modo de compatibilidade de vídeo:** em Configurações; desliga a GPU do WebView2 no próximo início.
 
 ### 1.0.14
 Edição de texto refeita (10/12/2026):

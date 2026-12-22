@@ -21,7 +21,14 @@ export const passwordOf = (pdf: PDFDoc) => passwords.get(pdf);
 
 export async function openPdf(bytes: Uint8Array): Promise<PDFDoc> {
   // o pdf.js transfere o buffer para o worker; mandamos uma cópia
-  const task = pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false, enableXfa: false });
+  const task = pdfjsLib.getDocument({
+    data: bytes.slice(),
+    isEvalSupported: false,
+    enableXfa: false,
+    // As imagens (PDF escaneado) vêm do worker como pixels, e não como bitmap da placa de vídeo:
+    // com driver de vídeo ruim o bitmap pode chegar vazio e a página ficar em branco/preta.
+    isOffscreenCanvasSupported: false,
+  });
   let used: string | undefined;
   task.onPassword = async (update: (p: string) => void, reason: number) => {
     const pwd = await askPassword(reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD);
@@ -46,7 +53,7 @@ export async function renderPage(
   const canvas = opts.canvas ?? document.createElement("canvas");
   canvas.width = Math.ceil(vp.width);
   canvas.height = Math.ceil(vp.height);
-  const ctx = canvas.getContext("2d")!;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!; // desenha na CPU, sem depender da placa de vídeo
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvasContext: ctx, viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE }).promise;
